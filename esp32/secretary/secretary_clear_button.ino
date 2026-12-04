@@ -11,10 +11,10 @@
 //    Pressing during idle does nothing (server ignores it silently).
 //
 //  WIRING:
-//    One side of keyswitch → GPIO 0
+//    One side of keyswitch → GPIO 17
 //    Other side            → GND
 //
-//    That's it. GPIO 0 has the internal pull-up enabled in code.
+//    That's it. GPIO 17 has the internal pull-up enabled in code.
 //    No resistors, no other components needed.
 //
 //  TARGET BOARD: ESP32-S2 Mini
@@ -32,7 +32,7 @@
 #define USE_UNICAST false
 uint8_t MASTER_MAC[] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 
-#define BUTTON_PIN   0     // GPIO 0 — keyswitch between here and GND
+#define BUTTON_PIN   17    // GPIO 17 — keyswitch between here and GND
 #define DEBOUNCE_MS  800   // ignore re-presses within 800ms
 // ─────────────────────────────────────────────────────────────────
 
