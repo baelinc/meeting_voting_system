@@ -2,7 +2,7 @@
 Meeting Voting System v2.0
 Designed by Johnathan Evans
 
-DisplayNative.exe
+MeetingVotingSystem.exe
 ─────────────────
 Pure Tkinter display — no browser required.
 Visually polished: canvas-drawn cards with glow effects, gradients,

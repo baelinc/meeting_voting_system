@@ -11,7 +11,7 @@ A Windows display app plus ESP32 ESPNow hardware for running council and board m
 
 ```
  Seat / Chair keypads ─┐
- Secretary clear button ├── ESPNow ──► Master ESP32 ──USB──► Display PC (DisplayNative.exe)
+ Secretary clear button ├── ESPNow ──► Master ESP32 ──USB──► Display PC (MeetingVotingSystem.exe)
  Timer keeper keypad  ──┘   (ch 1)     (serial JSON)           Flask/SocketIO server + Tkinter display
 ```
 
@@ -39,7 +39,7 @@ A Windows display app plus ESP32 ESPNow hardware for running council and board m
 
 ### Master PC
 1. Plug the master ESP32 into USB.
-2. Run `DisplayNative.exe`. It auto-detects the master on the COM ports.
+2. Run `MeetingVotingSystem.exe`. It auto-detects the master on the COM ports.
 
 ### ESP32 firmware (current: keypad versions)
 
@@ -70,7 +70,7 @@ After a firmware update to the protocol, reflash the master and every unit that 
 
 ```bat
 cd display-native
-build.bat        → dist\DisplayNative.exe  (uses app.ico)
+build.bat        → dist\MeetingVotingSystem.exe  (uses app.ico)
 ```
 
 Requires Python 3.10+. `build.bat` installs PyInstaller and the packages it needs; `requirements.txt` lists them for running from source (`python display_native.py`).

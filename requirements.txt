@@ -5,7 +5,7 @@
 #   pip install -r requirements.txt
 #
 # Or install only what you need:
-#   DisplayNative.exe + Control.exe:
+#   MeetingVotingSystem.exe + Control.exe:
 #     pip install flask flask-socketio pyserial
 #
 #   DisplayBrowser.exe only (adds embedded browser):
