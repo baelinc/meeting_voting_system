@@ -19,8 +19,6 @@ python -m pip install flask flask-socketio pyserial pywebview --quiet
 echo.
 echo  Done! You can now run:
 echo    display-native\display_native.py    (no browser needed)
-echo    display-browser\display_browser.py  (embedded browser version)
-echo    control\control_app.py              (secretary / voter / diagnostic)
 echo.
 echo  Or build standalone EXEs by running build.bat in each folder.
 echo.

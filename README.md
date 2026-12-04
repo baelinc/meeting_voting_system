@@ -52,7 +52,6 @@ If an ESP32 device fails:
 ## Building the EXEs
 
 ```bat
-cd display-browser && build.bat   → dist\DisplayBrowser.exe
 cd display-native  && build.bat   → dist\DisplayNative.exe
 cd control         && build.bat   → dist\Control.exe
 ```
