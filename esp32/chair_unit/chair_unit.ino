@@ -7,7 +7,7 @@
 //   FOR, AGAINST, ABSTAIN  ← voting buttons (active during motion/vote)
 //   START VOTE             ← tells secretary to begin a vote
 //   START MOTION           ← tells secretary to begin a motion
-//   CLEAR                  ← clears all and returns to idle
+//   (CLEAR removed — the chair cannot clear; only the secretary button clears)
 //
 // Flash this to the Seat 3 (chair) ESP32 only.
 //
@@ -158,7 +158,8 @@ void loop() {
   // Chair control buttons — send as "chair" type actions
   else if (debounced(BTN_VOTE))    sendAction("vote",    BTN_VOTE);
   else if (debounced(BTN_MOTION))  sendAction("motion",  BTN_MOTION);
-  else if (debounced(BTN_CLEAR))   sendAction("clear",   BTN_CLEAR);
+  // CLEAR is intentionally NOT sent: only the secretary's button may clear.
+  // (The chair has no clear key; any press on that pin is ignored.)
 
   delay(10);
 }

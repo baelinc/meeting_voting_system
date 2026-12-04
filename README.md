@@ -46,15 +46,17 @@ A Windows display app plus ESP32 ESPNow hardware for running council and board m
 | Device | Sketch | Notes |
 |--------|--------|-------|
 | Master | `esp32/master/master.ino` | USB to the Display PC; two-way bridge, timer state (0xF0) and config (0xF1) |
-| Seats 1, 2, 4, 5 | `esp32/keypad/seat_unit_keypad.ino` | Set `SEAT_NUMBER` per unit |
+| Seats 1, 2, 4, 5 | `esp32/keyswitch/seat_unit.ino` | 3 keyswitches (FOR / AGAINST / ABSTAIN). Set `SEAT_NUMBER` per unit |
 | Chair (seat 3) | `esp32/keypad/chair_unit_keypad.ino` | No clear button. Can make and second motions |
 | Secretary | `esp32/secretary/secretary_clear_button.ino` | One keyswitch between **GPIO 17 and GND**, no LEDs |
-| Timer keeper | `esp32/keypad/timer_keeper_keypad.ino` | I2C LCD on SDA 33 / SCL 35 |
+| Timer keeper | `esp32/keypad/timer_keeper_keypad.ino` | 4x4 keypad with button overlay, I2C LCD on SDA 33 / SCL 35 |
 
-`esp32/chair_unit`, `seat_unit`, `timer_keeper` and `keyswitch` are older sketches kept for reference.
+`esp32/chair_unit` and `seat_unit` are older copies of the keyswitch sketches, and `keyswitch/timer_keeper.ino` is the older 5-switch timer; kept for reference.
 `esp32/tools/` has `i2c_scanner` (find the LCD address) and `lcd_test` (check wiring and backlight).
 
-Flash with the Arduino IDE (ESP32 board package). The LCD library is *LiquidCrystal I2C* by Frank de Brabander.
+Flash with the Arduino IDE (ESP32 board package). Only the timer keeper needs libraries: *Keypad* and *LiquidCrystal I2C* (Frank de Brabander).
+
+A printable user manual with photos, diagrams and QR codes is in `docs/`.
 
 After a firmware update to the protocol, reflash the master and every unit that uses the changed packets.
 

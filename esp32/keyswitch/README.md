@@ -23,7 +23,7 @@ Each button is one physical switch between a GPIO pin and GND.
 | ABSTAIN      | 4    |
 | START VOTE   | 6    |
 | START MOTION | 8    |
-| CLEAR        | 10   |
+| (CLEAR)      | not used. The chair has no clear key; firmware ignores it |
 
 ## Wiring — Timer Keeper (5 switches)
 | Button   | GPIO |
