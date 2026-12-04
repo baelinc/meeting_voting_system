@@ -17,6 +17,7 @@ Start order (first that works wins):
 Every attempt is recorded in `self.log` so the UI can show *why* it failed.
 """
 
+import ctypes
 import subprocess
 import threading
 
@@ -52,6 +53,29 @@ Write-Output ('RESULT|' + $r.Status + '|' + $r.AdditionalErrorMessage)
 
 _PS_STOP = _PS_HEADER + r"""
 if ($mgr.TetheringOperationalState -eq 1) { $r = AwaitOp ($mgr.StopTetheringAsync()) ([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult]); Write-Output ('RESULT|' + $r.Status + '|') } else { Write-Output 'RESULT|Success|already off' }
+"""
+
+# Hosted-network adapters get no DHCP unless Internet Connection Sharing is on.
+_PS_ICS = r"""
+$ErrorActionPreference = 'Stop'
+$m = New-Object -ComObject HNetCfg.HNetShare
+$hosted = $null; $pub = $null; $cands = @()
+foreach ($c in $m.EnumEveryConnection) {
+  $p = $m.NetConnectionProps.Invoke($c)
+  $cfg = $m.INetSharingConfigurationForINetConnection.Invoke($c)
+  if ($cfg.SharingEnabled) { $cfg.DisableSharing() }
+  if ($p.DeviceName -like '*Hosted Network*') { $hosted = $c }
+  elseif ($p.Status -eq 2 -and $p.DeviceName -notlike '*Loopback*' -and $p.DeviceName -notlike '*Virtual*') {
+    $cands += ,@($c, $p)
+  }
+}
+if (-not $hosted) { Write-Output 'ICS|NOHOSTED|Hosted network adapter not found'; exit 0 }
+if ($cands.Count -eq 0) { Write-Output 'ICS|NOPUBLIC|No connected network to share from'; exit 0 }
+$pick = $cands | Where-Object { $_[1].Name -match 'Wi-?Fi|Wireless' } | Select-Object -First 1
+if (-not $pick) { $pick = $cands[0] }
+$m.INetSharingConfigurationForINetConnection.Invoke($pick[0]).EnableSharing(0)
+$m.INetSharingConfigurationForINetConnection.Invoke($hosted).EnableSharing(1)
+Write-Output ('ICS|OK|shared from ' + $pick[1].Name)
 """
 
 _HINTS = {
@@ -115,6 +139,13 @@ class HotspotManager:
         except Exception as e:
             self._note(f"Captive portal not started: {e}")
 
+    @staticmethod
+    def _is_admin():
+        try:
+            return bool(ctypes.windll.shell32.IsUserAnAdmin())
+        except Exception:
+            return False
+
     # ── start ─────────────────────────────────────────────────────
     def _start(self):
         with self._lock:
@@ -140,16 +171,29 @@ class HotspotManager:
             _, drv, _ = self._run(["netsh", "wlan", "show", "drivers"])
             supported = any("hosted network supported" in l.lower() and "yes" in l.lower()
                             for l in drv.splitlines())
-            self._note(f"Driver reports hosted network supported: {supported}")
+            admin = self._is_admin()
+            self._note(f"Driver reports hosted network supported: {supported}; running as admin: {admin}")
+            if supported and not admin:
+                self._active = False
+                self.on_status("Hotspot needs Administrator (click)", False)
+                self._note("Close the app and start it again with right-click > Run as administrator.")
+                return
             if supported:
                 self._run(["netsh", "wlan", "set", "hostednetwork", "mode=allow",
                            f"ssid={SSID}", f"key={PASSWORD}"])
                 code, out, err = self._run(["netsh", "wlan", "start", "hostednetwork"])
                 self._note(f"netsh start: exit={code} out={out!r} err={err!r}")
                 if code == 0:
-                    self._ok()
-                    return
-                last = (err or out or last)
+                    # give Windows a moment to bring the virtual adapter up, then share
+                    import time; time.sleep(3)
+                    c2, o2, e2 = self._ps(_PS_ICS)
+                    self._note(f"ICS: exit={c2} out={o2!r} err={e2!r}")
+                    if "ICS|OK" in o2:
+                        self._ok()
+                        return
+                    self._note("Hotspot started but connection sharing failed, so phones "
+                               "would not get an address.")
+                    last = o2 or e2 or last
 
             self._active = False
             self.on_status("Hotspot FAILED (click for details)", False)

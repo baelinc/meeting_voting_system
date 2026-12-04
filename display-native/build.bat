@@ -14,6 +14,7 @@ python -m PyInstaller --onefile --noconsole ^
   --collect-all engineio ^
   --collect-all socketio ^
   --collect-all serial ^
+  --uac-admin ^
   --icon app.ico ^
   --add-data "app.ico;." ^
   --name MeetingVotingSystem ^
