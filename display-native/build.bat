@@ -1,0 +1,21 @@
+@echo off
+REM Meeting Voting System v2.0 — Build DisplayNative.exe
+REM Designed by Johnathan Evans
+echo.
+echo  Meeting Voting System v2.0 — DisplayNative Builder
+echo  ====================================================
+echo.
+python -m pip install pyinstaller flask flask-socketio pyserial --quiet
+python -m PyInstaller --onefile --noconsole ^
+  --add-data "..\display;display" ^
+  --add-data "..\core;core" ^
+  --collect-all flask ^
+  --collect-all flask_socketio ^
+  --collect-all engineio ^
+  --collect-all socketio ^
+  --collect-all serial ^
+  --name DisplayNative ^
+  display_native.py
+echo.
+echo  Output: dist\DisplayNative.exe
+pause

@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Meeting — Timer Keeper v1.0</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow+Condensed:wght@400;600;700&display=swap');
+  :root{--bg:#08090d;--panel:#0f1117;--border:#1c2130;--accent:#d4a843;--text:#f0f2f7;--sub:#6b7589;--timer:#22d3ee;--for:#1fbe5a;--against:#e63b3b;}
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--bg);color:var(--text);font-family:'Barlow Condensed',sans-serif;min-height:100vh;padding:22px;}
+  h1{font-family:'Bebas Neue',sans-serif;font-size:32px;letter-spacing:.12em;color:var(--timer);margin-bottom:3px;}
+  .sub{font-size:14px;color:var(--sub);margin-bottom:22px;}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:20px 22px;margin-bottom:16px;}
+  .sh{font-family:'Bebas Neue',sans-serif;font-size:16px;letter-spacing:.1em;color:var(--timer);text-transform:uppercase;margin-bottom:14px;border-bottom:1px solid var(--border);padding-bottom:8px;}
+
+  /* Connection bar */
+  .conn-bar{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;}
+  .field{display:flex;flex-direction:column;gap:5px;}
+  .field label{font-size:11px;color:var(--sub);letter-spacing:.08em;text-transform:uppercase;}
+  input[type=text]{background:#0a0c10;border:1px solid var(--border);border-radius:6px;padding:8px 12px;color:var(--text);font-size:15px;font-family:'Barlow Condensed',sans-serif;outline:none;width:200px;}
+  input[type=text]:focus{border-color:var(--timer);}
+  .btn-conn{background:var(--timer);color:#000;border:none;border-radius:6px;padding:9px 22px;font-family:'Bebas Neue',sans-serif;font-size:18px;letter-spacing:.1em;cursor:pointer;transition:opacity .2s;}
+  .btn-conn:hover{opacity:.85;}
+  .cdot{width:9px;height:9px;border-radius:50%;background:var(--against);flex-shrink:0;transition:background .3s;}
+  .cdot.ok{background:var(--for);}
+  .conn-status{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub);padding-bottom:9px;}
+
+  /* Live timer display */
+  .timer-display{text-align:center;padding:16px 0;}
+  .timer-big{font-family:'Bebas Neue',sans-serif;font-size:clamp(60px,15vw,160px);letter-spacing:.05em;font-variant-numeric:tabular-nums;line-height:1;color:var(--timer);}
+  .timer-big.expired{color:var(--against);}
+  .timer-big.paused {color:var(--sub);}
+  .timer-speaker-name{font-family:'Bebas Neue',sans-serif;font-size:28px;color:var(--accent);letter-spacing:.1em;min-height:36px;}
+  .timer-donations{font-size:14px;color:var(--sub);margin-top:6px;}
+  .progress-track{width:100%;height:10px;background:#1c2130;border-radius:5px;overflow:hidden;margin:12px 0;}
+  .progress-bar{height:100%;background:var(--timer);border-radius:5px;transition:width .9s linear,background .5s;}
+  .progress-bar.low{background:var(--against);}
+
+  /* Speaker input */
+  .speaker-row{display:flex;gap:10px;align-items:flex-end;}
+  .speaker-row input{flex:1;background:#0a0c10;border:1px solid var(--border);border-radius:6px;padding:9px 13px;color:var(--text);font-size:16px;font-family:'Barlow Condensed',sans-serif;outline:none;}
+  .speaker-row input:focus{border-color:var(--timer);}
+  .speaker-row button{background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:9px 18px;color:var(--text);font-family:'Bebas Neue',sans-serif;font-size:16px;cursor:pointer;}
+  .speaker-row button:hover{border-color:var(--timer);}
+
+  /* Multiplier buttons */
+  .mult-row{display:flex;gap:10px;flex-wrap:wrap;}
+  .mult-btn{flex:1;min-width:80px;border:none;border-radius:8px;padding:14px 10px;font-family:'Bebas Neue',sans-serif;font-size:22px;letter-spacing:.08em;cursor:pointer;background:#141820;border:2px solid var(--border);color:var(--sub);transition:all .2s;}
+  .mult-btn:hover{border-color:var(--timer);color:var(--timer);}
+  .mult-btn.active{background:var(--timer);border-color:var(--timer);color:#000;}
+  .mult-sub{font-family:'Barlow Condensed',sans-serif;font-size:11px;opacity:.75;margin-top:2px;}
+
+  /* Control buttons */
+  .ctrl-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .ctrl-btn{border:none;border-radius:8px;padding:18px;font-family:'Bebas Neue',sans-serif;font-size:22px;letter-spacing:.08em;cursor:pointer;transition:all .15s;display:flex;flex-direction:column;align-items:center;gap:4px;}
+  .ctrl-btn:active{transform:scale(.95);}
+  .ctrl-btn .cs{font-family:'Barlow Condensed',sans-serif;font-size:12px;letter-spacing:.08em;opacity:.75;}
+  .btn-activate{background:linear-gradient(135deg,#004a56,#006a78);color:var(--timer);border:2px solid var(--timer);grid-column:1/-1;}
+  .btn-start   {background:linear-gradient(135deg,#0c3d20,#1a6030);color:#d4ffdf;border:2px solid var(--for);}
+  .btn-stop    {background:linear-gradient(135deg,#3d1a00,#5a2800);color:#ffd4a0;border:2px solid #f0a000;}
+  .btn-donate  {background:linear-gradient(135deg,#1a1060,#2a2090);color:#c0c4ff;border:2px solid #6060f0;}
+  .btn-end     {background:linear-gradient(135deg,#3d0010,#5a0018);color:#ffd4d4;border:2px solid var(--against);}
+
+  .status-bar{font-size:13px;color:var(--sub);text-align:center;padding:8px 0;}
+</style>
+</head>
+<body>
+<h1>Timer Keeper</h1>
+<p class="sub">Control public comment timer. The timer takes over all displays when activated.</p>
+<p style="font-size:11px;color:#1c2130;margin-top:-8px;">Meeting Voting System v1.0 &nbsp;&middot;&nbsp; Designed by Johnathan Evans</p>
+
+<div class="card">
+  <div class="sh">Server Connection</div>
+  <div class="conn-bar">
+    <div class="field"><label>Server IP</label><input type="text" id="sip" placeholder="10.42.0.1"/></div>
+    <button class="btn-conn" onclick="setServer()">Connect</button>
+    <div class="conn-status"><div class="cdot" id="cdot"></div><span id="clbl">Not connected</span></div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="sh">Live Timer</div>
+  <div class="timer-display">
+    <div class="timer-speaker-name" id="t-speaker"></div>
+    <div class="timer-big paused" id="t-clock">3:00</div>
+    <div class="progress-track"><div class="progress-bar" id="t-bar" style="width:100%"></div></div>
+    <div class="timer-donations" id="t-don">—</div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="sh">Speaker</div>
+  <div class="speaker-row">
+    <input type="text" id="speaker-input" placeholder="Speaker name (optional)"/>
+    <button onclick="setSpeaker()">Set Name</button>
+  </div>
+</div>
+
+<div class="card">
+  <div class="sh">Time Multiplier (applied on Activate)</div>
+  <div class="mult-row" id="mult-row">
+    <button class="mult-btn active" onclick="setMult(1,this)">x1<div class="mult-sub" id="mult-1-lbl">3:00</div></button>
+    <button class="mult-btn" onclick="setMult(2,this)">x2<div class="mult-sub" id="mult-2-lbl">6:00</div></button>
+    <button class="mult-btn" onclick="setMult(3,this)">x3<div class="mult-sub" id="mult-3-lbl">9:00</div></button>
+    <button class="mult-btn" onclick="setMult(4,this)">x4<div class="mult-sub" id="mult-4-lbl">12:00</div></button>
+  </div>
+</div>
+
+<div class="card">
+  <div class="sh">Controls</div>
+  <div class="ctrl-grid">
+    <button class="ctrl-btn btn-activate" onclick="doActivate()">
+      ▶ ACTIVATE TIMER<div class="cs">Takes over display — starts paused</div>
+    </button>
+    <button class="ctrl-btn btn-start"  onclick="doStart()">▶ START<div class="cs">Begin countdown</div></button>
+    <button class="ctrl-btn btn-stop"   onclick="doStop()">⏸ PAUSE<div class="cs">Pause countdown</div></button>
+    <button class="ctrl-btn btn-donate" onclick="doDonate()">+ DONATE TIME<div class="cs" id="don-sub">Add 3:00</div></button>
+    <button class="ctrl-btn btn-end"    onclick="doEnd()">✕ END TIMER<div class="cs">Return to idle</div></button>
+  </div>
+  <div class="status-bar" id="status-bar">—</div>
+</div>
+
+<script>
+const SKEY='meeting_timer_ip';
+let serverUrl='', poll=null, selectedMult=1, defaultSec=180, maxDon=3;
+
+window.addEventListener('load',()=>{
+  const s=localStorage.getItem(SKEY);
+  if(s){document.getElementById('sip').value=s; setServer(true);}
+});
+
+function setServer(silent){
+  const ip=document.getElementById('sip').value.trim(); if(!ip)return;
+  serverUrl='http://'+ip+':5000';
+  localStorage.setItem(SKEY,ip);
+  if(!silent)status('Connected to '+serverUrl,'');
+  if(poll)clearInterval(poll);
+  poll=setInterval(pollState,1500);
+  pollState();
+}
+
+async function pollState(){
+  try{
+    const r=await fetch(serverUrl+'/api/state');
+    const d=await r.json();
+    document.getElementById('cdot').classList.add('ok');
+    document.getElementById('clbl').textContent='Connected';
+    applyState(d);
+  }catch{
+    document.getElementById('cdot').classList.remove('ok');
+    document.getElementById('clbl').textContent='Cannot reach server';
+  }
+}
+
+function applyState(d){
+  if(d.timer_config){
+    defaultSec=d.timer_config.default_seconds||180;
+    maxDon=d.timer_config.max_donations||3;
+    updateMultLabels();
+    document.getElementById('don-sub').textContent='Add '+fmtTime(defaultSec);
+  }
+  const t=d.timer||{};
+  const rem=t.remaining_seconds||0, total=t.total_seconds||defaultSec;
+  document.getElementById('t-clock').textContent=fmtTime(rem);
+  document.getElementById('t-clock').className='timer-big '+(rem<=0?'expired':t.running?'running':'paused');
+  document.getElementById('t-bar').style.width=Math.round((rem/total)*100)+'%';
+  document.getElementById('t-bar').className='progress-bar'+(rem<30&&rem>0?' low':'');
+  document.getElementById('t-speaker').textContent=t.speaker_name||'';
+  const don=t.donations||0;
+  document.getElementById('t-don').textContent=
+    d.mode!=='timer'?'Timer not active':
+    don===0?'No donated time':'+'+don+' donation'+(don>1?'s':'')+' (max '+maxDon+')';
+}
+
+function fmtTime(s){s=Math.max(0,s);return Math.floor(s/60)+':'+(s%60<10?'0':'')+s%60;}
+
+function setMult(m,el){
+  selectedMult=m;
+  document.querySelectorAll('.mult-btn').forEach(b=>b.classList.remove('active'));
+  el.classList.add('active');
+}
+
+function updateMultLabels(){
+  for(let i=1;i<=4;i++){
+    const el=document.getElementById('mult-'+i+'-lbl');
+    if(el)el.textContent=fmtTime(defaultSec*i);
+  }
+}
+
+function setSpeaker(){
+  const name=document.getElementById('speaker-input').value.trim();
+  post('/api/timer/set_speaker',{speaker_name:name});
+}
+
+async function doActivate(){
+  const name=document.getElementById('speaker-input').value.trim();
+  const r=await post('/api/timer/activate',{multiplier:selectedMult,speaker_name:name});
+  if(r)status('Timer activated (×'+selectedMult+' = '+fmtTime(defaultSec*selectedMult)+') — display taken over','ok');
+}
+async function doStart()  {const r=await post('/api/timer/start');  if(r)status('Timer running','ok');}
+async function doStop()   {const r=await post('/api/timer/stop');   if(r)status('Timer paused','');}
+async function doDonate() {const r=await post('/api/timer/donate'); if(r)status('Time donated: +'+fmtTime(defaultSec),'ok'); else status('Max donations reached','err');}
+async function doEnd()    {const r=await post('/api/timer/end');    if(r)status('Timer ended — returned to idle','');}
+
+async function post(path, data){
+  if(!serverUrl){status('Set server IP first','err');return null;}
+  try{
+    const r=await fetch(serverUrl+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data||{})});
+    const d=await r.json();
+    setTimeout(pollState,200);
+    return r.ok?d:null;
+  }catch(e){status('Error: '+e.message,'err');return null;}
+}
+
+function status(msg,type){
+  const el=document.getElementById('status-bar');
+  el.textContent=msg;
+  el.style.color=type==='ok'?'#1fbe5a':type==='err'?'#e63b3b':'#6b7589';
+}
+</script>
+<div style="position:fixed;bottom:4px;right:10px;font-size:10px;color:#1c2130;z-index:20;">v1.0 · Johnathan Evans</div>
+</body>
+</html>

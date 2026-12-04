@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Meeting System — Diagnostic  v1.0</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.6.1/socket.io.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow+Condensed:wght@300;400;600;700&family=Share+Tech+Mono&display=swap');
+
+  :root {
+    --bg:#08090d; --panel:#0f1117; --border:#1c2130;
+    --text:#f0f2f7; --sub:#6b7589; --accent:#d4a843;
+    --for:#1fbe5a; --against:#e63b3b; --abstain:#374151;
+    --motion:#f0a000; --vote:#3a7ef5; --timer:#22d3ee;
+    --online:#1fbe5a; --offline:#e63b3b; --warn:#f0a000;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--bg);color:var(--text);font-family:'Barlow Condensed',sans-serif;
+    min-height:100vh;padding:24px;}
+
+  h1{font-family:'Bebas Neue',sans-serif;font-size:28px;letter-spacing:.1em;
+    color:var(--accent);margin-bottom:2px;}
+  .byline{font-size:12px;color:#2a3040;margin-bottom:24px;}
+
+  /* ── Top status bar ── */
+  #status-bar{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:20px;}
+  .stat-chip{background:var(--panel);border:1px solid var(--border);border-radius:8px;
+    padding:10px 18px;display:flex;flex-direction:column;gap:2px;min-width:140px;}
+  .stat-chip .lbl{font-size:10px;color:var(--sub);letter-spacing:.1em;text-transform:uppercase;}
+  .stat-chip .val{font-family:'Bebas Neue',sans-serif;font-size:22px;letter-spacing:.05em;}
+  .val.ok{color:var(--for);}
+  .val.warn{color:var(--warn);}
+  .val.bad{color:var(--against);}
+  .val.idle{color:var(--sub);}
+
+  /* ── Section ── */
+  .section{background:var(--panel);border:1px solid var(--border);border-radius:10px;
+    padding:20px;margin-bottom:16px;}
+  .sh{font-family:'Bebas Neue',sans-serif;font-size:15px;letter-spacing:.1em;
+    color:var(--accent);text-transform:uppercase;margin-bottom:14px;
+    border-bottom:1px solid var(--border);padding-bottom:8px;
+    display:flex;align-items:center;justify-content:space-between;}
+  .sh-sub{font-size:11px;color:var(--sub);font-family:'Barlow Condensed',sans-serif;
+    letter-spacing:0;text-transform:none;}
+
+  /* ── Device cards ── */
+  #device-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;}
+  .device-card{background:#0a0c12;border:2px solid var(--border);border-radius:10px;
+    padding:16px;cursor:pointer;transition:border-color .2s;}
+  .device-card:hover{border-color:var(--accent);}
+  .device-card.selected{border-color:var(--timer);}
+  .device-card.online{border-left:4px solid var(--online);}
+  .device-card.offline{border-left:4px solid var(--offline);opacity:.7;}
+
+  .dc-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;}
+  .dc-name{font-family:'Bebas Neue',sans-serif;font-size:18px;letter-spacing:.06em;}
+  .dc-badge{font-size:10px;letter-spacing:.1em;padding:3px 8px;border-radius:4px;
+    text-transform:uppercase;font-weight:700;}
+  .badge-online{background:rgba(31,190,90,.15);color:var(--online);border:1px solid var(--online);}
+  .badge-offline{background:rgba(230,59,59,.15);color:var(--offline);border:1px solid var(--offline);}
+
+  .dc-row{display:flex;justify-content:space-between;font-size:13px;
+    padding:3px 0;border-bottom:1px solid #1a2030;}
+  .dc-row:last-child{border-bottom:none;}
+  .dc-lbl{color:var(--sub);}
+  .dc-val{color:var(--text);font-family:'Share Tech Mono',monospace;font-size:12px;}
+
+  .dc-action{margin-top:10px;padding:6px 10px;border-radius:6px;font-size:12px;
+    font-weight:700;letter-spacing:.05em;text-align:center;}
+  .action-for    {background:rgba(31,190,90,.2); color:var(--for);   border:1px solid var(--for);}
+  .action-against{background:rgba(230,59,59,.2); color:var(--against);border:1px solid var(--against);}
+  .action-abstain{background:rgba(74,85,104,.3); color:#9ca3af;      border:1px solid #4a5568;}
+  .action-motion {background:rgba(240,160,0,.2); color:var(--motion);border:1px solid var(--motion);}
+  .action-vote   {background:rgba(58,126,245,.2);color:var(--vote);  border:1px solid var(--vote);}
+  .action-clear  {background:rgba(230,59,59,.15);color:var(--against);border:1px solid var(--against);}
+  .action-timer  {background:rgba(34,211,238,.15);color:var(--timer);border:1px solid var(--timer);}
+  .action-none   {background:#1a2030;color:var(--sub);border:1px solid var(--border);}
+
+  /* ── Detail panel ── */
+  #detail-panel{display:none;}
+  #detail-panel.visible{display:block;}
+  #detail-name{font-family:'Bebas Neue',sans-serif;font-size:20px;color:var(--timer);}
+
+  /* ── Button log ── */
+  #btn-log{list-style:none;max-height:300px;overflow-y:auto;}
+  #btn-log li{display:flex;align-items:center;gap:10px;padding:6px 0;
+    border-bottom:1px solid #1a2030;font-size:13px;}
+  #btn-log li:last-child{border-bottom:none;}
+  .log-time{color:var(--sub);font-family:'Share Tech Mono',monospace;font-size:11px;
+    white-space:nowrap;}
+  .log-action{font-weight:700;letter-spacing:.05em;padding:2px 8px;border-radius:4px;font-size:11px;}
+  .log-new{animation:flash .6s ease;}
+  @keyframes flash{0%{background:#22d3ee33;}100%{background:transparent;}}
+
+  /* ── System checks ── */
+  #checks-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;}
+  .check-item{background:#0a0c12;border:1px solid var(--border);border-radius:6px;
+    padding:10px 14px;display:flex;align-items:center;gap:10px;}
+  .check-icon{font-size:18px;flex-shrink:0;}
+  .check-text .ct{font-size:13px;font-weight:600;}
+  .check-text .cs{font-size:11px;color:var(--sub);}
+
+  /* ── Server health ── */
+  #server-mode{font-family:'Bebas Neue',sans-serif;font-size:16px;letter-spacing:.06em;}
+  .pulse{display:inline-block;width:8px;height:8px;border-radius:50%;
+    background:var(--for);margin-right:6px;animation:pulse 2s infinite;}
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:.3;}}
+
+  /* ── Connection ── */
+  #conn-bar{position:fixed;bottom:8px;right:12px;font-size:11px;color:#2a3040;
+    display:flex;align-items:center;gap:5px;}
+  .cdot{width:7px;height:7px;border-radius:50%;background:var(--against);}
+  .cdot.ok{background:var(--for);}
+
+  /* ── Nav ── */
+  .nav{display:flex;gap:16px;margin-bottom:20px;flex-wrap:wrap;}
+  .nav a{color:var(--accent);text-decoration:none;font-size:13px;
+    letter-spacing:.05em;opacity:.7;transition:opacity .2s;}
+  .nav a:hover{opacity:1;}
+  .nav a.active{opacity:1;border-bottom:2px solid var(--accent);padding-bottom:2px;}
+
+  /* ── Empty state ── */
+  .empty{color:var(--sub);font-size:14px;text-align:center;padding:40px 0;font-style:italic;}
+</style>
+</head>
+<body>
+
+<h1>Meeting System — Diagnostic</h1>
+<p class="byline">Meeting Voting System v1.0 · Designed by Johnathan Evans</p>
+
+<nav class="nav">
+  <a href="/">Display</a>
+  <a href="/admin">Admin</a>
+  <a href="/diagnostic" class="active">Diagnostic</a>
+  <a href="/timer">Timer Keeper</a>
+</nav>
+
+<!-- Top status bar -->
+<div id="status-bar">
+  <div class="stat-chip">
+    <div class="lbl">Server</div>
+    <div class="val ok" id="s-server"><span class="pulse"></span>ONLINE</div>
+  </div>
+  <div class="stat-chip">
+    <div class="lbl">Mode</div>
+    <div class="val idle" id="s-mode">STANDBY</div>
+  </div>
+  <div class="stat-chip">
+    <div class="lbl">Devices Online</div>
+    <div class="val" id="s-online">—</div>
+  </div>
+  <div class="stat-chip">
+    <div class="lbl">Devices Offline</div>
+    <div class="val" id="s-offline">—</div>
+  </div>
+  <div class="stat-chip">
+    <div class="lbl">Votes Cast</div>
+    <div class="val idle" id="s-votes">—</div>
+  </div>
+  <div class="stat-chip">
+    <div class="lbl">Last Update</div>
+    <div class="val idle" id="s-time" style="font-size:14px;margin-top:4px;">—</div>
+  </div>
+</div>
+
+<!-- System checks -->
+<div class="section">
+  <div class="sh">System Health Checks
+    <span class="sh-sub">Updates automatically</span>
+  </div>
+  <div id="checks-grid"></div>
+</div>
+
+<!-- Connected devices -->
+<div class="section">
+  <div class="sh">Connected Devices
+    <span class="sh-sub">Click a device to watch its buttons in real time</span>
+  </div>
+  <div id="device-grid"><p class="empty">No devices registered yet. Power on your ESP32 units.</p></div>
+</div>
+
+<!-- Detail panel -->
+<div class="section" id="detail-panel">
+  <div class="sh">
+    <span id="detail-name">Device Detail</span>
+    <button onclick="closeDetail()"
+      style="background:#1c2130;border:1px solid #2a3040;border-radius:5px;
+        color:var(--text);padding:4px 12px;cursor:pointer;font-size:13px;">✕ Close</button>
+  </div>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;">
+    <div>
+      <div style="font-size:11px;color:var(--sub);margin-bottom:6px;text-transform:uppercase;letter-spacing:.08em;">Device Info</div>
+      <table id="detail-info" style="width:100%;border-collapse:collapse;font-size:13px;">
+      </table>
+    </div>
+    <div>
+      <div style="font-size:11px;color:var(--sub);margin-bottom:6px;text-transform:uppercase;letter-spacing:.08em;">
+        Live Button Activity
+        <span style="color:var(--timer);margin-left:8px;" id="live-indicator">● WATCHING</span>
+      </div>
+      <ul id="btn-log"><li style="color:var(--sub);font-size:13px;font-style:italic;">No button presses recorded yet.</li></ul>
+    </div>
+  </div>
+
+  <!-- Test buttons -->
+  <div>
+    <div style="font-size:11px;color:var(--sub);margin-bottom:8px;text-transform:uppercase;letter-spacing:.08em;">Manual Test — send commands to server</div>
+    <div id="test-btns" style="display:flex;gap:8px;flex-wrap:wrap;"></div>
+    <div id="test-result" style="margin-top:8px;font-size:12px;color:var(--sub);"></div>
+  </div>
+</div>
+
+<!-- Activity log -->
+<div class="section">
+  <div class="sh">All Device Activity Log
+    <button onclick="clearLog()"
+      style="background:#1c2130;border:1px solid #2a3040;border-radius:5px;
+        color:var(--sub);padding:4px 12px;cursor:pointer;font-size:12px;">Clear</button>
+  </div>
+  <ul id="global-log" style="list-style:none;max-height:200px;overflow-y:auto;"></ul>
+  <p id="global-empty" class="empty">No activity yet.</p>
+</div>
+
+<div id="conn-bar"><div class="cdot" id="cdot"></div><span id="clbl">Connecting…</span></div>
+
+<script>
+const VERSION = 'v1.0';
+let socket = null;
+let devices = [];
+let selectedDeviceId = null;
+let serverState = null;
+let globalLog = [];
+
+// ── Connect ───────────────────────────────────────────────────────
+function initSocket() {
+  const host = window.location.hostname;
+  socket = io(`http://${host}:5000`, {transports:['websocket','polling']});
+
+  socket.on('connect', () => {
+    document.getElementById('cdot').classList.add('ok');
+    document.getElementById('clbl').textContent = 'Connected';
+  });
+  socket.on('disconnect', () => {
+    document.getElementById('cdot').classList.remove('ok');
+    document.getElementById('clbl').textContent = 'Disconnected';
+    document.getElementById('s-server').innerHTML = '⚠ OFFLINE';
+    document.getElementById('s-server').className = 'val bad';
+  });
+  socket.on('state_update', (st) => {
+    serverState = st;
+    updateStatusBar(st);
+    renderChecks();
+  });
+  socket.on('devices_update', (devs) => {
+    devices = devs;
+    renderDeviceGrid();
+    updateStatusBar(serverState);
+    renderChecks();
+    if (selectedDeviceId) {
+      const d = devices.find(x => x.device_id === selectedDeviceId);
+      if (d) updateDetailPanel(d);
+    }
+  });
+}
+
+// ── Status bar ────────────────────────────────────────────────────
+function updateStatusBar(st) {
+  const modeEl = document.getElementById('s-mode');
+  if (st) {
+    const modeMap = {idle:'STANDBY', motion:'MOTION', vote:'VOTE', timer:'TIMER'};
+    const modeClr = {idle:'idle', motion:'warn', vote:'ok', timer:'ok'};
+    modeEl.textContent = modeMap[st.mode] || st.mode.toUpperCase();
+    modeEl.className = 'val ' + (modeClr[st.mode] || 'idle');
+
+    const votes = st.votes ? Object.values(st.votes).filter(v=>v).length : 0;
+    const sv = document.getElementById('s-votes');
+    sv.textContent = st.mode === 'vote' ? `${votes} / 5` : '—';
+    sv.className = 'val ' + (st.mode === 'vote' ? (votes === 5 ? 'ok' : 'warn') : 'idle');
+  }
+
+  const online  = devices.filter(d=>d.online).length;
+  const offline = devices.filter(d=>!d.online).length;
+  const onEl  = document.getElementById('s-online');
+  const offEl = document.getElementById('s-offline');
+  onEl.textContent  = online;
+  onEl.className    = 'val ' + (online > 0 ? 'ok' : 'idle');
+  offEl.textContent = offline;
+  offEl.className   = 'val ' + (offline > 0 ? 'bad' : 'ok');
+
+  document.getElementById('s-time').textContent = new Date().toLocaleTimeString();
+}
+
+// ── System health checks ──────────────────────────────────────────
+function renderChecks() {
+  const checks = [];
+  const online = devices.filter(d=>d.online);
+  const offline = devices.filter(d=>!d.online);
+
+  // Server
+  checks.push({icon:'🟢', text:'Server Online', sub:'Receiving data via WebSocket', ok:true});
+
+  // Chair
+  const chair = devices.find(d=>d.type==='chair' && d.online);
+  checks.push({
+    icon: chair ? '🟢' : '🔴',
+    text: chair ? 'Chair Unit Online' : 'Chair Unit Offline',
+    sub:  chair ? `IP: ${chair.ip}` : 'Not connected',
+    ok:   !!chair
+  });
+
+  // Seats
+  const seats = [1,2,3,4,5].filter(n => n !== 3);
+  seats.forEach(n => {
+    const seat = devices.find(d => d.type==='seat' && d.seat == n && d.online);
+    checks.push({
+      icon: seat ? '🟢' : '🔴',
+      text: seat ? `Seat ${n} Online` : `Seat ${n} Offline`,
+      sub:  seat ? `IP: ${seat.ip}` : 'Not connected',
+      ok:   !!seat
+    });
+  });
+
+  // Timer keeper
+  const timer = devices.find(d=>d.type==='timer' && d.online);
+  checks.push({
+    icon: timer ? '🟢' : '🟡',
+    text: timer ? 'Timer Keeper Online' : 'Timer Keeper Offline',
+    sub:  timer ? `IP: ${timer.ip}` : 'Optional — not connected',
+    ok:   true  // not critical
+  });
+
+  // Voting system mode
+  if (serverState) {
+    const mode = serverState.mode;
+    const votes = mode === 'vote' ? Object.values(serverState.votes||{}).filter(v=>v).length : 0;
+    checks.push({
+      icon: mode === 'idle' ? '⚪' : mode === 'vote' ? '🗳' : mode === 'motion' ? '⚑' : '⏱',
+      text: {idle:'System Idle', motion:'Motion In Progress', vote:`Vote: ${votes}/5 Cast`, timer:'Timer Active'}[mode] || mode,
+      sub: mode === 'vote' ? (votes===5 ? 'All seats voted' : `Waiting on ${5-votes} seat${5-votes!==1?'s':''}`) : '',
+      ok: true
+    });
+  }
+
+  const grid = document.getElementById('checks-grid');
+  grid.innerHTML = checks.map(c => `
+    <div class="check-item">
+      <div class="check-icon">${c.icon}</div>
+      <div class="check-text">
+        <div class="ct" style="color:${c.ok ? 'var(--text)' : 'var(--against)'}">${c.text}</div>
+        ${c.sub ? `<div class="cs">${c.sub}</div>` : ''}
+      </div>
+    </div>`).join('');
+}
+
+// ── Device grid ───────────────────────────────────────────────────
+function actionClass(action) {
+  if (!action || action === '—') return 'action-none';
+  const a = action.toLowerCase();
+  if (a.includes('for'))      return 'action-for';
+  if (a.includes('against'))  return 'action-against';
+  if (a.includes('abstain'))  return 'action-abstain';
+  if (a.includes('motion'))   return 'action-motion';
+  if (a.includes('vote'))     return 'action-vote';
+  if (a.includes('clear'))    return 'action-clear';
+  return 'action-timer';
+}
+
+function typeLabel(d) {
+  if (d.type === 'chair') return '★ Chair (Seat 3)';
+  if (d.type === 'seat')  return `Seat ${d.seat}`;
+  if (d.type === 'timer') return 'Timer Keeper';
+  return d.type;
+}
+
+function renderDeviceGrid() {
+  const grid = document.getElementById('device-grid');
+  if (devices.length === 0) {
+    grid.innerHTML = '<p class="empty">No devices registered yet. Power on your ESP32 units.</p>';
+    return;
+  }
+  grid.innerHTML = devices.map(d => {
+    const ago = d.last_seen_ago < 5 ? 'just now' :
+                d.last_seen_ago < 60 ? `${Math.round(d.last_seen_ago)}s ago` :
+                `${Math.round(d.last_seen_ago/60)}m ago`;
+    const ac = actionClass(d.last_action);
+    const sel = d.device_id === selectedDeviceId ? ' selected' : '';
+    return `
+    <div class="device-card ${d.online?'online':'offline'}${sel}"
+         onclick="selectDevice('${d.device_id}')">
+      <div class="dc-header">
+        <div class="dc-name">${typeLabel(d)}</div>
+        <span class="dc-badge ${d.online?'badge-online':'badge-offline'}">
+          ${d.online ? '● ONLINE' : '○ OFFLINE'}
+        </span>
+      </div>
+      <div class="dc-row"><span class="dc-lbl">IP Address</span><span class="dc-val">${d.ip}</span></div>
+      <div class="dc-row"><span class="dc-lbl">Device ID</span><span class="dc-val">${d.device_id}</span></div>
+      <div class="dc-row"><span class="dc-lbl">Firmware</span><span class="dc-val">${d.firmware}</span></div>
+      <div class="dc-row"><span class="dc-lbl">Last Seen</span><span class="dc-val">${ago}</span></div>
+      <div class="dc-action ${ac}">${d.last_action || '— no activity —'}</div>
+    </div>`;
+  }).join('');
+}
+
+// ── Device detail panel ───────────────────────────────────────────
+function selectDevice(id) {
+  selectedDeviceId = id;
+  const d = devices.find(x => x.device_id === id);
+  if (!d) return;
+  document.getElementById('detail-panel').classList.add('visible');
+  updateDetailPanel(d);
+  document.getElementById('detail-panel').scrollIntoView({behavior:'smooth'});
+  renderDeviceGrid(); // re-render to show selected state
+}
+
+function closeDetail() {
+  selectedDeviceId = null;
+  document.getElementById('detail-panel').classList.remove('visible');
+  renderDeviceGrid();
+}
+
+function updateDetailPanel(d) {
+  document.getElementById('detail-name').textContent = typeLabel(d) + ' — Live Detail';
+
+  // Info table
+  const rows = [
+    ['Device ID',    d.device_id],
+    ['Type',         typeLabel(d)],
+    ['IP Address',   d.ip],
+    ['Firmware',     d.firmware],
+    ['Status',       d.online ? '● Online' : '○ Offline'],
+    ['Registered',   d.registered_at ? new Date(d.registered_at).toLocaleTimeString() : '—'],
+    ['Last Seen',    d.last_seen_ago < 5 ? 'Just now' : `${Math.round(d.last_seen_ago)}s ago`],
+    ['Last Action',  d.last_action || '—'],
+  ];
+  document.getElementById('detail-info').innerHTML = rows.map(([l,v]) => `
+    <tr>
+      <td style="color:var(--sub);padding:4px 8px 4px 0;font-size:12px;white-space:nowrap;">${l}</td>
+      <td style="font-family:'Share Tech Mono',monospace;font-size:12px;padding:4px 0;">${v}</td>
+    </tr>`).join('');
+
+  // Button log
+  const log = (d.button_log || []).slice().reverse();
+  const logEl = document.getElementById('btn-log');
+  if (log.length === 0) {
+    logEl.innerHTML = '<li style="color:var(--sub);font-size:13px;font-style:italic;">No button presses recorded yet.</li>';
+  } else {
+    logEl.innerHTML = log.map((entry, i) => `
+      <li class="${i===0?'log-new':''}">
+        <span class="log-time">${new Date(entry.time).toLocaleTimeString()}</span>
+        <span class="log-action ${actionClass(entry.action)}">${entry.action.toUpperCase()}</span>
+      </li>`).join('');
+  }
+
+  // Test buttons
+  buildTestButtons(d);
+}
+
+// ── Manual test buttons ───────────────────────────────────────────
+function buildTestButtons(d) {
+  const container = document.getElementById('test-btns');
+  const result    = document.getElementById('test-result');
+
+  const btn = (label, color, fn) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.style.cssText = `background:${color}22;border:1px solid ${color};color:${color};
+      border-radius:5px;padding:6px 14px;cursor:pointer;font-family:'Bebas Neue',sans-serif;
+      font-size:14px;letter-spacing:.06em;`;
+    b.onclick = async () => {
+      result.textContent = `Sending ${label}…`;
+      result.style.color = 'var(--sub)';
+      try {
+        const r = await fn();
+        result.textContent = r.ok ? `✓ ${label} sent OK` : `✗ ${label} failed (${r.status})`;
+        result.style.color = r.ok ? 'var(--for)' : 'var(--against)';
+      } catch(e) {
+        result.textContent = `✗ Error: ${e.message}`;
+        result.style.color = 'var(--against)';
+      }
+    };
+    return b;
+  };
+
+  const post = (url, body={}) => fetch(url, {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+  });
+
+  container.innerHTML = '';
+
+  if (d.type === 'seat' || d.type === 'chair') {
+    container.appendChild(btn('FOR',     '#1fbe5a', () => post('/api/button', {district:String(d.seat||3), button:'for'})));
+    container.appendChild(btn('AGAINST', '#e63b3b', () => post('/api/button', {district:String(d.seat||3), button:'against'})));
+    container.appendChild(btn('ABSTAIN', '#4a5568', () => post('/api/button', {district:String(d.seat||3), button:'abstain'})));
+  }
+  if (d.type === 'chair') {
+    container.appendChild(btn('MOTION',  '#f0a000', () => post('/api/secretary/motion')));
+    container.appendChild(btn('VOTE',    '#3a7ef5', () => post('/api/secretary/vote')));
+    container.appendChild(btn('CLEAR',   '#e63b3b', () => post('/api/secretary/clear')));
+  }
+  if (d.type === 'timer') {
+    container.appendChild(btn('ACTIVATE','#22d3ee', () => post('/api/timer/activate', {multiplier:1, speaker_name:''})));
+    container.appendChild(btn('START',   '#1fbe5a', () => post('/api/timer/start')));
+    container.appendChild(btn('PAUSE',   '#f0a000', () => post('/api/timer/stop')));
+    container.appendChild(btn('DONATE',  '#4040c0', () => post('/api/timer/donate')));
+    container.appendChild(btn('END',     '#e63b3b', () => post('/api/timer/end')));
+  }
+  // Universal
+  container.appendChild(btn('CLEAR ALL', '#e63b3b', () => post('/api/secretary/clear')));
+}
+
+// ── Global activity log ───────────────────────────────────────────
+function appendGlobalLog(deviceId, action) {
+  const d = devices.find(x => x.device_id === deviceId);
+  const name = d ? typeLabel(d) : deviceId;
+  const time = new Date().toLocaleTimeString();
+  globalLog.unshift({name, action, time});
+  if (globalLog.length > 50) globalLog.pop();
+  renderGlobalLog();
+}
+
+function renderGlobalLog() {
+  const el = document.getElementById('global-log');
+  const empty = document.getElementById('global-empty');
+  if (globalLog.length === 0) {
+    el.innerHTML = '';
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+  el.innerHTML = globalLog.map(e => `
+    <li style="display:flex;align-items:center;gap:10px;padding:5px 0;
+        border-bottom:1px solid #1a2030;font-size:13px;">
+      <span style="color:var(--sub);font-family:'Share Tech Mono',monospace;font-size:11px;
+        white-space:nowrap;">${e.time}</span>
+      <span style="color:var(--accent);font-weight:600;min-width:120px;">${e.name}</span>
+      <span class="log-action ${actionClass(e.action)}">${e.action.toUpperCase()}</span>
+    </li>`).join('');
+}
+
+function clearLog() {
+  globalLog = [];
+  renderGlobalLog();
+}
+
+// Track previous button logs to detect new entries
+let prevButtonLogs = {};
+
+function checkForNewActions(newDevices) {
+  newDevices.forEach(d => {
+    const prev = prevButtonLogs[d.device_id] || [];
+    const curr = d.button_log || [];
+    if (curr.length > prev.length) {
+      const newEntries = curr.slice(prev.length);
+      newEntries.forEach(e => appendGlobalLog(d.device_id, e.action));
+    }
+    prevButtonLogs[d.device_id] = [...curr];
+  });
+}
+
+// Intercept devices_update to also update global log
+const origDevicesUpdate = socket => {
+  socket.on('devices_update', newDevs => {
+    checkForNewActions(newDevs);
+  });
+};
+
+window.addEventListener('load', () => {
+  initSocket();
+  // Attach the global log interceptor after socket is created
+  setTimeout(() => {
+    if (socket) {
+      socket.on('devices_update', newDevs => checkForNewActions(newDevs));
+    }
+  }, 100);
+});
+</script>
+</body>
+</html>

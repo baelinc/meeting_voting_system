@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Meeting System — Hardware Tester v1.0</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow+Condensed:wght@400;600;700&display=swap');
+  :root{--bg:#08090d;--panel:#0f1117;--border:#1c2130;--accent:#d4a843;--text:#f0f2f7;--sub:#6b7589;--for:#1fbe5a;--against:#e63b3b;--abstain:#4a5568;--motion:#f0a000;--vote:#3a7ef5;--timer:#22d3ee;--clr:#9b59b6;--dim:#0c0e13;}
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--bg);color:var(--text);font-family:'Barlow Condensed',sans-serif;min-height:100vh;padding:24px;}
+  h1{font-family:'Bebas Neue',sans-serif;font-size:34px;letter-spacing:.12em;color:var(--accent);margin-bottom:4px;}
+  .sub{font-size:14px;color:var(--sub);margin-bottom:24px;}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:20px 22px;margin-bottom:18px;}
+  .row{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;}
+  .field{display:flex;flex-direction:column;gap:5px;}
+  .field label{font-size:11px;color:var(--sub);letter-spacing:.08em;text-transform:uppercase;}
+  input,select{background:var(--dim);border:1px solid var(--border);border-radius:6px;padding:9px 13px;color:var(--text);font-size:15px;font-family:'Barlow Condensed',sans-serif;outline:none;transition:border-color .2s;}
+  input:focus,select:focus{border-color:var(--accent);}
+  input{width:200px;}select{width:210px;cursor:pointer;}
+  .btn-connect{background:var(--accent);color:#000;border:none;border-radius:6px;padding:9px 22px;font-family:'Bebas Neue',sans-serif;font-size:19px;letter-spacing:.1em;cursor:pointer;transition:opacity .2s;}
+  .btn-connect:hover{opacity:.85;}
+  .conn-row{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--sub);padding-bottom:10px;}
+  .cdot{width:9px;height:9px;border-radius:50%;background:#e63b3b;transition:background .3s;flex-shrink:0;}
+  .cdot.ok{background:var(--for);}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px;}
+  .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:18px;}
+  @media(max-width:900px){.grid2,.grid3{grid-template-columns:1fr;}}
+  .device-title{font-family:'Bebas Neue',sans-serif;font-size:20px;letter-spacing:.1em;margin-bottom:4px;}
+  .device-sub{font-size:12px;color:var(--sub);margin-bottom:14px;}
+  .dev-header{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:14px;}
+  .btn-row{display:flex;gap:10px;}
+  .btn-col{display:flex;flex-direction:column;gap:10px;}
+  .esp{flex:1;border:none;border-radius:8px;padding:16px 8px;cursor:pointer;font-family:'Bebas Neue',sans-serif;font-size:20px;letter-spacing:.08em;display:flex;flex-direction:column;align-items:center;gap:5px;transition:transform .08s,filter .15s;position:relative;overflow:hidden;}
+  .esp:active{transform:scale(0.92);filter:brightness(1.4);}
+  .esp-s{font-family:'Barlow Condensed',sans-serif;font-size:11px;letter-spacing:.1em;opacity:.7;}
+  .esp.for    {background:linear-gradient(135deg,#145c30,#1a7d3f);color:#d4ffdf;box-shadow:0 4px 18px rgba(31,190,90,.22);}
+  .esp.against{background:linear-gradient(135deg,#6b1515,#922020);color:#ffd4d4;box-shadow:0 4px 18px rgba(230,59,59,.22);}
+  .esp.abstain{background:linear-gradient(135deg,#1c2130,#252e40);color:#8a9ab5;}
+  .esp.motion {background:linear-gradient(135deg,#6b4100,#8f5800);color:#ffe4a0;box-shadow:0 4px 18px rgba(240,160,0,.22);}
+  .esp.vote   {background:linear-gradient(135deg,#0d2560,#1440a0);color:#c0d4ff;box-shadow:0 4px 18px rgba(58,126,245,.22);}
+  .esp.clr    {background:linear-gradient(135deg,#3b1060,#5a1a90);color:#e8c4ff;box-shadow:0 4px 18px rgba(155,89,182,.22);}
+  .esp.timer  {background:linear-gradient(135deg,#003f45,#005f6b);color:#a0f4ff;box-shadow:0 4px 18px rgba(34,211,238,.22);}
+  .esp.timer-pause{background:linear-gradient(135deg,#4a3000,#6b4500);color:#ffe4a0;}
+  .esp.timer-end{background:linear-gradient(135deg,#5a1515,#7a2020);color:#ffd4d4;}
+  .esp.timer-donate{background:linear-gradient(135deg,#003060,#004090);color:#c0d8ff;}
+  .state-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;}
+  .sc{background:var(--dim);border:1px solid var(--border);border-radius:8px;padding:10px 12px;}
+  .sc .lbl{font-size:11px;color:var(--sub);text-transform:uppercase;letter-spacing:.08em;margin-bottom:3px;}
+  .sc .val{font-family:'Bebas Neue',sans-serif;font-size:18px;color:var(--text);}
+  .val.for{color:var(--for);}.val.against{color:var(--against);}.val.abstain{color:var(--sub);}.val.motion{color:var(--motion);}.val.vote{color:var(--vote);}.val.timer{color:var(--timer);}
+  #log-wrap{background:var(--dim);border-radius:6px;padding:12px;height:170px;overflow-y:auto;font-family:'Courier New',monospace;font-size:12px;display:flex;flex-direction:column;gap:3px;}
+  .le{display:flex;gap:8px;align-items:baseline;border-bottom:1px solid #10131a;padding-bottom:3px;}
+  .lt{color:var(--sub);font-size:10px;white-space:nowrap;}.lok{color:var(--for);}.lerr{color:var(--against);}.lnfo{color:var(--vote);}.ltmr{color:var(--timer);}.lmsg{color:var(--text);}
+  .log-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;}
+  .log-title{font-family:'Bebas Neue',sans-serif;font-size:16px;letter-spacing:.1em;color:var(--sub);}
+  .clr-log{background:none;border:1px solid var(--border);border-radius:4px;color:var(--sub);font-size:11px;padding:3px 10px;cursor:pointer;}
+  .clr-log:hover{border-color:var(--sub);color:var(--text);}
+  select.dst{background:var(--dim);border:1px solid var(--border);border-radius:6px;padding:5px 10px;color:var(--text);font-size:14px;font-family:'Barlow Condensed',sans-serif;cursor:pointer;outline:none;}
+  /* Timer display */
+  .timer-display{background:var(--dim);border:2px solid var(--timer);border-radius:10px;padding:16px 24px;text-align:center;margin-bottom:16px;}
+  .timer-clock{font-family:'Bebas Neue',sans-serif;font-size:64px;letter-spacing:.1em;color:var(--timer);line-height:1;transition:color .3s;}
+  .timer-clock.paused{color:var(--sub);}
+  .timer-clock.expired{color:var(--against);}
+  .timer-status{font-size:13px;color:var(--sub);letter-spacing:.1em;text-transform:uppercase;margin-top:4px;}
+  .timer-bar-wrap{background:#1a2030;border-radius:4px;height:8px;overflow:hidden;margin-top:10px;}
+  .timer-bar{height:100%;background:var(--timer);border-radius:4px;transition:width .5s linear,background .3s;}
+  .override-row{display:flex;gap:10px;align-items:center;margin-top:12px;}
+  .override-row input{width:120px;}
+  .override-hint{font-size:11px;color:var(--sub);margin-top:4px;}
+  .speaker-row{display:flex;gap:10px;align-items:center;margin-bottom:14px;}
+  .speaker-row input{flex:1;}
+  .mult-row{display:flex;gap:8px;margin-bottom:14px;}
+  .mult-btn{background:var(--dim);border:1px solid var(--border);border-radius:6px;padding:6px 14px;color:var(--sub);font-family:'Bebas Neue',sans-serif;font-size:16px;cursor:pointer;transition:all .15s;}
+  .mult-btn.sel{background:var(--timer);border-color:var(--timer);color:#000;}
+  .mult-btn:hover:not(.sel){border-color:var(--timer);color:var(--timer);}
+  .section-label{font-size:11px;color:var(--sub);letter-spacing:.1em;text-transform:uppercase;margin-bottom:8px;}
+  .donations-info{font-size:12px;color:var(--sub);margin-top:6px;}
+</style>
+</head>
+<body>
+<h1>Meeting System — Hardware Tester <span style="font-size:14px;color:#6b7589;">v1.0</span></h1>
+<p class="sub">Emulate ESP32 devices before hardware is built. Set the server IP, then use the buttons below.</p>
+<p style="font-size:11px;color:#1c2130;margin-top:-8px;">Meeting Voting System v1.0 &nbsp;&middot;&nbsp; Designed by Johnathan Evans</p>
+
+<!-- Server connect -->
+<div class="card">
+  <div class="row">
+    <div class="field"><label>Server IP Address</label><input type="text" id="sip" placeholder="192.168.1.100"/></div>
+    <button class="btn-connect" onclick="setServer()">Set Server</button>
+    <div class="conn-row"><div class="cdot" id="cdot"></div><span id="clbl">Not connected</span></div>
+  </div>
+</div>
+
+<div class="grid2">
+  <!-- Seat voting -->
+  <div class="card">
+    <div class="dev-header">
+      <div><div class="device-title">Member Unit</div><div class="device-sub">Emulates voter ESP32 — Seats 1–5</div></div>
+      <select class="dst" id="dst">
+        <option value="1">District 1</option><option value="2">District 2</option>
+        <option value="3">District 3</option><option value="4">District 4</option><option value="5">District 5</option>
+      </select>
+    </div>
+    <div class="btn-row">
+      <button class="esp for"     onclick="btn('for')">✓<div class="esp-s">FOR / MOTION</div></button>
+      <button class="esp against" onclick="btn('against')">✗<div class="esp-s">AGAINST</div></button>
+      <button class="esp abstain" onclick="btn('abstain')">—<div class="esp-s">ABSTAIN</div></button>
+    </div>
+    <p style="font-size:12px;color:var(--sub);margin-top:12px;line-height:1.5;">In <b style="color:var(--motion)">Motion Mode</b>: FOR = make/second a motion.<br>In <b style="color:var(--vote)">Vote Mode</b>: casts the vote for the selected district.</p>
+  </div>
+
+  <!-- Secretary -->
+  <div class="card">
+    <div class="device-title">Secretary Remote</div>
+    <div class="device-sub">Emulates the secretary ESP32 control unit</div>
+    <div class="btn-col">
+      <button class="esp motion" onclick="sec('motion')">⚑ START MOTION MODE<div class="esp-s">Secretary MOTION button</div></button>
+      <button class="esp vote"   onclick="sec('vote')">✓ START VOTE MODE<div class="esp-s">Secretary VOTE button</div></button>
+      <button class="esp clr"   onclick="sec('clear')">✕ CLEAR &amp; RETURN TO IDLE<div class="esp-s">Secretary CLEAR button</div></button>
+    </div>
+  </div>
+</div>
+
+<!-- Timer keeper -->
+<div class="card">
+  <div class="device-title">⏱ Timer Keeper</div>
+  <div class="device-sub">Emulates the timer keeper keypad unit — public comment timer control</div>
+
+  <!-- Live timer display -->
+  <div class="timer-display" id="timer-display">
+    <div class="timer-clock" id="tclock">—:——</div>
+    <div class="timer-status" id="tstatus">Timer not active</div>
+    <div class="timer-bar-wrap"><div class="timer-bar" id="tbar" style="width:100%"></div></div>
+    <div class="donations-info" id="tdon"></div>
+  </div>
+
+  <div class="grid3">
+    <!-- Activate controls -->
+    <div>
+      <div class="section-label">Activate</div>
+      <div class="speaker-row">
+        <input type="text" id="speaker-name" placeholder="Speaker name (optional)"/>
+      </div>
+      <div class="section-label">Multiplier</div>
+      <div class="mult-row">
+        <button class="mult-btn sel" id="m1" onclick="selMult(1)">×1</button>
+        <button class="mult-btn"    id="m2" onclick="selMult(2)">×2</button>
+        <button class="mult-btn"    id="m3" onclick="selMult(3)">×3</button>
+        <button class="mult-btn"    id="m4" onclick="selMult(4)">×4</button>
+      </div>
+      <button class="esp timer" style="width:100%;margin-top:4px;" onclick="timerAct('activate')">
+        ▶ ACTIVATE TIMER<div class="esp-s">Takes over display</div>
+      </button>
+    </div>
+
+    <!-- Playback controls -->
+    <div>
+      <div class="section-label">Playback</div>
+      <div class="btn-col">
+        <button class="esp timer" onclick="timerAct('start')">▶ START / RESUME<div class="esp-s">Begin countdown</div></button>
+        <button class="esp timer-pause" onclick="timerAct('stop')">⏸ PAUSE<div class="esp-s">Pause countdown</div></button>
+        <button class="esp timer-donate" onclick="timerAct('donate')">+ DONATE TIME<div class="esp-s">Add one time block</div></button>
+        <button class="esp timer-end" onclick="timerAct('end')">✕ END TIMER<div class="esp-s">Clear timer</div></button>
+      </div>
+    </div>
+
+    <!-- Override -->
+    <div>
+      <div class="section-label">Override — Set Custom Time</div>
+      <p style="font-size:12px;color:var(--sub);margin-bottom:10px;line-height:1.5;">
+        Enter time as <b style="color:var(--timer)">M:SS</b> or <b style="color:var(--timer)">MMSS</b><br>
+        e.g. <code style="color:var(--timer)">5:00</code> or <code style="color:var(--timer)">500</code> = 5 minutes<br>
+        <code style="color:var(--timer)">1:30</code> or <code style="color:var(--timer)">130</code> = 1 min 30 sec
+      </p>
+      <div class="override-row">
+        <input type="text" id="override-val" placeholder="e.g. 5:00 or 500"/>
+        <button class="esp timer" style="flex:0 0 auto;padding:10px 16px;" onclick="timerOverride()">SET TIME</button>
+      </div>
+      <div class="section-label" style="margin-top:16px;">Set Speaker Name</div>
+      <div class="override-row">
+        <input type="text" id="speaker-set" placeholder="Speaker name"/>
+        <button class="esp timer" style="flex:0 0 auto;padding:10px 16px;" onclick="timerSpeaker()">SET</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Live state -->
+<div class="card">
+  <div class="log-hdr">
+    <div class="log-title">Live Server State</div>
+    <span id="last-update" style="font-size:11px;color:var(--sub);"></span>
+  </div>
+  <div class="state-grid" id="sgrid">
+    <div class="sc"><div class="lbl">Mode</div><div class="val" id="s-mode">—</div></div>
+    <div class="sc"><div class="lbl">District 1</div><div class="val" id="sv1">—</div></div>
+    <div class="sc"><div class="lbl">District 2</div><div class="val" id="sv2">—</div></div>
+    <div class="sc"><div class="lbl">District 3</div><div class="val" id="sv3">—</div></div>
+    <div class="sc"><div class="lbl">District 4</div><div class="val" id="sv4">—</div></div>
+    <div class="sc"><div class="lbl">District 5</div><div class="val" id="sv5">—</div></div>
+    <div class="sc"><div class="lbl">Mover</div><div class="val" id="s-mvr" style="font-size:13px;">—</div></div>
+    <div class="sc"><div class="lbl">Seconder</div><div class="val" id="s-sec" style="font-size:13px;">—</div></div>
+    <div class="sc"><div class="lbl">Timer</div><div class="val" id="s-timer" style="font-size:13px;">—</div></div>
+    <div class="sc"><div class="lbl">Remaining</div><div class="val timer" id="s-rem">—</div></div>
+    <div class="sc"><div class="lbl">Speaker</div><div class="val" id="s-spk" style="font-size:13px;">—</div></div>
+    <div class="sc"><div class="lbl">Donations</div><div class="val" id="s-don">—</div></div>
+  </div>
+</div>
+
+<!-- Log -->
+<div class="card">
+  <div class="log-hdr">
+    <div class="log-title">Activity Log</div>
+    <button class="clr-log" onclick="document.getElementById('log-wrap').innerHTML=''">Clear</button>
+  </div>
+  <div id="log-wrap"></div>
+</div>
+
+<script>
+const SKEY='meeting_tester_ip';
+let serverUrl='', poll=null, mult=1;
+
+window.addEventListener('load',()=>{
+  const isLocal = location.hostname==='127.0.0.1' || location.hostname==='localhost';
+  if(isLocal){
+    serverUrl='http://'+location.host;
+    poll=setInterval(pollState,1000);
+    pollState();
+  } else {
+    const s=localStorage.getItem(SKEY);
+    if(s){document.getElementById('sip').value=s; setServer(true);}
+  }
+});
+
+function setServer(silent){
+  const ip=document.getElementById('sip').value.trim(); if(!ip)return;
+  serverUrl='http://'+ip+':5000';
+  localStorage.setItem(SKEY,ip);
+  if(!silent)log('Server set to '+serverUrl,'nfo');
+  if(poll)clearInterval(poll);
+  poll=setInterval(pollState,1000);
+  pollState();
+}
+
+async function pollState(){
+  try{
+    const r=await fetch(serverUrl+'/api/state');
+    const d=await r.json();
+    document.getElementById('cdot').classList.add('ok');
+    document.getElementById('clbl').textContent='Server reachable';
+    updateState(d);
+    document.getElementById('last-update').textContent='Updated '+new Date().toLocaleTimeString();
+  }catch{
+    document.getElementById('cdot').classList.remove('ok');
+    document.getElementById('clbl').textContent='Cannot reach server';
+  }
+}
+
+async function btn(action){
+  if(!serverUrl){log('Set server IP first!','err');return;}
+  const dst=document.getElementById('dst').value;
+  log('District '+dst+' → '+action.toUpperCase(),'msg');
+  try{
+    const r=await fetch(serverUrl+'/api/button',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({district:dst,button:action})});
+    const d=await r.json();
+    if(r.ok)log('  ✓ OK','lok'); else log('  ✗ '+JSON.stringify(d),'err');
+  }catch(e){log('  ✗ '+e.message,'err');}
+  setTimeout(pollState,200);
+}
+
+async function sec(cmd){
+  if(!serverUrl){log('Set server IP first!','err');return;}
+  const labels={motion:'Start MOTION mode',vote:'Start VOTE mode',clear:'CLEAR + return to IDLE'};
+  log('Secretary → '+labels[cmd],'msg');
+  try{
+    const r=await fetch(serverUrl+'/api/secretary/'+cmd,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+    const d=await r.json();
+    if(r.ok)log('  ✓ '+JSON.stringify(d),'lok'); else log('  ✗ '+JSON.stringify(d),'err');
+  }catch(e){log('  ✗ '+e.message,'err');}
+  setTimeout(pollState,200);
+}
+
+function selMult(n){
+  mult=n;
+  [1,2,3,4].forEach(i=>{
+    document.getElementById('m'+i).classList.toggle('sel',i===n);
+  });
+}
+
+async function timerAct(action){
+  if(!serverUrl){log('Set server IP first!','err');return;}
+  const body={};
+  if(action==='activate'){
+    body.multiplier=mult;
+    const spk=document.getElementById('speaker-name').value.trim();
+    if(spk) body.speaker_name=spk;
+  }
+  log('Timer → '+action.toUpperCase()+(action==='activate'?' ×'+mult:''),'tmr');
+  try{
+    const r=await fetch(serverUrl+'/api/timer/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const d=await r.json();
+    if(r.ok)log('  ✓ '+JSON.stringify(d),'lok'); else log('  ✗ '+JSON.stringify(d),'err');
+  }catch(e){log('  ✗ '+e.message,'err');}
+  setTimeout(pollState,200);
+}
+
+async function timerOverride(){
+  if(!serverUrl){log('Set server IP first!','err');return;}
+  const raw=document.getElementById('override-val').value.trim();
+  if(!raw){log('Enter a time value first','err');return;}
+  let secs=0;
+  if(raw.includes(':')){
+    const [m,s]=raw.split(':').map(Number); secs=(m||0)*60+(s||0);
+  } else {
+    const v=parseInt(raw);
+    if(raw.length<=2) secs=v;
+    else { secs=Math.floor(v/100)*60+(v%100); }
+  }
+  if(secs<=0){log('Invalid time format. Use M:SS or MMSS','err');return;}
+  log('Timer OVERRIDE → '+fmtTime(secs),'tmr');
+  try{
+    const r=await fetch(serverUrl+'/api/timer/override',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({seconds:secs})});
+    const d=await r.json();
+    if(r.ok)log('  ✓ Set to '+fmtTime(secs),'lok'); else log('  ✗ '+JSON.stringify(d),'err');
+  }catch(e){log('  ✗ '+e.message,'err');}
+  document.getElementById('override-val').value='';
+  setTimeout(pollState,200);
+}
+
+async function timerSpeaker(){
+  if(!serverUrl){log('Set server IP first!','err');return;}
+  const name=document.getElementById('speaker-set').value.trim();
+  if(!name){log('Enter a speaker name first','err');return;}
+  log('Timer speaker → "'+name+'"','tmr');
+  try{
+    const r=await fetch(serverUrl+'/api/timer/set_speaker',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({speaker_name:name})});
+    const d=await r.json();
+    if(r.ok)log('  ✓ OK','lok'); else log('  ✗ '+JSON.stringify(d),'err');
+  }catch(e){log('  ✗ '+e.message,'err');}
+  setTimeout(pollState,200);
+}
+
+function fmtTime(s){
+  s=Math.max(0,Math.floor(s));
+  return Math.floor(s/60)+':'+(s%60).toString().padStart(2,'0');
+}
+
+function updateState(s){
+  // Mode
+  const el=document.getElementById('s-mode');
+  el.textContent=s.mode.toUpperCase(); el.className='val '+s.mode;
+
+  // Votes
+  for(let d=1;d<=5;d++){
+    const v=s.votes&&s.votes[d]?s.votes[d]:'—';
+    const e=document.getElementById('sv'+d);
+    e.textContent=v==='—'?'—':v.toUpperCase();
+    e.className='val'+(v!=='—'?' '+v:'');
+  }
+
+  // Motion
+  const m=s.motion||{};
+  document.getElementById('s-mvr').textContent=m.mover?m.mover.name+' (D'+m.mover.district+')':'—';
+  document.getElementById('s-sec').textContent=m.seconder?m.seconder.name+' (D'+m.seconder.district+')':'—';
+
+  // Timer state panel
+  const t=s.timer||{};
+  const rem=t.remaining_seconds||0;
+  const total=t.total_seconds||1;
+  const active=t.active||false;
+  const running=t.running||false;
+  const donations=t.donations||0;
+  const maxDon=(s.timer_config||{}).max_donations||3;
+  const speaker=t.speaker_name||'';
+
+  document.getElementById('s-timer').textContent=active?(running?'RUNNING':'PAUSED'):'INACTIVE';
+  document.getElementById('s-rem').textContent=active?fmtTime(rem):'—';
+  document.getElementById('s-spk').textContent=speaker||'—';
+  document.getElementById('s-don').textContent=active?donations+'/'+maxDon:'—';
+
+  // Timer display widget
+  const clk=document.getElementById('tclock');
+  const sts=document.getElementById('tstatus');
+  const bar=document.getElementById('tbar');
+  const don=document.getElementById('tdon');
+  const disp=document.getElementById('timer-display');
+
+  if(!active){
+    clk.textContent='—:——'; clk.className='timer-clock';
+    sts.textContent='Timer not active';
+    bar.style.width='100%'; bar.style.background='var(--timer)';
+    disp.style.borderColor='var(--border)';
+    don.textContent='';
+  } else {
+    clk.textContent=fmtTime(rem);
+    const pct=Math.min(1,Math.max(0,rem/total))*100;
+    bar.style.width=pct+'%';
+
+    if(rem<=0){
+      clk.className='timer-clock expired';
+      sts.textContent='⚠ TIME EXPIRED';
+      bar.style.background='var(--against)';
+      disp.style.borderColor='var(--against)';
+    } else if(!running){
+      clk.className='timer-clock paused';
+      sts.textContent='⏸ PAUSED';
+      bar.style.background='var(--sub)';
+      disp.style.borderColor='var(--motion)';
+    } else if(rem<=10){
+      clk.className='timer-clock expired';
+      sts.textContent='⚠ LAST '+rem+' SECONDS';
+      bar.style.background='var(--against)';
+      disp.style.borderColor='var(--against)';
+    } else if(rem<=30){
+      clk.className='timer-clock';
+      clk.style.color='var(--motion)';
+      sts.textContent='▶ WARNING — '+fmtTime(rem)+' remaining';
+      bar.style.background='var(--motion)';
+      disp.style.borderColor='var(--motion)';
+    } else {
+      clk.className='timer-clock';
+      clk.style.color='var(--timer)';
+      sts.textContent='▶ RUNNING'+(speaker?' — '+speaker:'');
+      bar.style.background='var(--timer)';
+      disp.style.borderColor='var(--timer)';
+    }
+
+    don.textContent=donations>0?'+'+donations+' donation'+(donations!==1?'s':'')+' ('+maxDon+' max)':'';
+  }
+}
+
+function log(msg,type){
+  const w=document.getElementById('log-wrap');
+  const e=document.createElement('div'); e.className='le';
+  const t=new Date().toLocaleTimeString('en-US',{hour12:false});
+  const cls={lok:'lok',err:'lerr',nfo:'lnfo',tmr:'ltmr',msg:'lmsg'}[type]||'lmsg';
+  e.innerHTML=`<span class="lt">${t}</span><span class="${cls}">${msg}</span>`;
+  w.appendChild(e); w.scrollTop=w.scrollHeight;
+  while(w.children.length>120)w.removeChild(w.firstChild);
+}
+</script>
+<div style="position:fixed;bottom:4px;right:10px;font-size:10px;color:#1c2130;z-index:20;">v1.0 · Johnathan Evans</div>
+</body>
+</html>

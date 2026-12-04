@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Meeting Admin v1.0</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow+Condensed:wght@400;600;700&display=swap');
+  :root{--bg:#08090d;--panel:#0f1117;--border:#1c2130;--accent:#d4a843;--text:#f0f2f7;--sub:#6b7589;--success:#22c55e;--danger:#ef4444;}
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--bg);color:var(--text);font-family:'Barlow Condensed',sans-serif;padding:28px;min-height:100vh;}
+  h1{font-family:'Bebas Neue',sans-serif;font-size:30px;letter-spacing:0.1em;color:var(--accent);margin-bottom:3px;}
+  .sub{font-size:14px;color:var(--sub);margin-bottom:28px;}
+  .section{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:22px;margin-bottom:20px;}
+  .sh{font-family:'Bebas Neue',sans-serif;font-size:16px;letter-spacing:0.1em;color:var(--accent);text-transform:uppercase;margin-bottom:14px;border-bottom:1px solid var(--border);padding-bottom:10px;}
+  label{font-size:12px;color:var(--sub);display:block;margin-bottom:4px;letter-spacing:0.05em;text-transform:uppercase;}
+  input[type=text],input[type=number]{background:#0a0c10;border:1px solid var(--border);border-radius:5px;padding:7px 11px;color:var(--text);font-size:14px;font-family:'Barlow Condensed',sans-serif;outline:none;width:100%;transition:border-color 0.2s;}
+  input[type=text]:focus,input[type=number]:focus{border-color:var(--accent);}
+  input[type=color]{width:46px;height:34px;border:1px solid var(--border);border-radius:5px;background:#0a0c10;cursor:pointer;padding:2px;}
+  .btn{border:none;border-radius:5px;padding:8px 18px;font-family:'Bebas Neue',sans-serif;font-size:15px;font-weight:600;letter-spacing:0.08em;cursor:pointer;transition:opacity 0.2s;text-transform:uppercase;}
+  .btn:hover{opacity:0.82;}
+  .btn-gold{background:var(--accent);color:#000;}
+  .btn-danger{background:var(--danger);color:#fff;}
+  .btn-blue{background:#3a7ef5;color:#fff;}
+  .btn-amber{background:#f0a000;color:#000;}
+  .btn-purple{background:#9b59b6;color:#fff;}
+  .btn-sm{padding:5px 12px;font-size:13px;}
+  .member-row{display:flex;align-items:center;gap:10px;padding:11px 14px;background:#0d1016;border:1px solid var(--border);border-radius:7px;margin-bottom:10px;}
+  .dbadge{font-family:'Bebas Neue',sans-serif;font-size:13px;background:#1a2030;color:var(--sub);padding:4px 10px;border-radius:4px;white-space:nowrap;min-width:76px;text-align:center;letter-spacing:0.05em;}
+  .field-name{flex:1;}
+  .field-seat{width:74px;flex-shrink:0;}
+  .save-bar{display:flex;align-items:center;gap:12px;margin-top:14px;}
+  #save-status{font-size:13px;color:var(--success);opacity:0;transition:opacity 0.3s;}
+  #save-status.vis{opacity:1;}
+  .color-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;}
+  .color-row{display:flex;align-items:center;gap:10px;background:#0d1016;border:1px solid var(--border);border-radius:7px;padding:10px 12px;}
+  .color-lbl{font-size:13px;flex:1;}
+  .info-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;}
+  .info-chip{background:#0d1016;border:1px solid var(--border);border-radius:6px;padding:11px 14px;}
+  .info-chip .lbl{font-size:11px;color:var(--sub);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:3px;}
+  .info-chip .val{font-family:'Bebas Neue',sans-serif;font-size:18px;}
+  .mode-btns{display:flex;gap:10px;flex-wrap:wrap;}
+  .seat-preview{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;}
+  .seat-chip{background:#1a2030;border:1px solid var(--border);border-radius:6px;padding:6px 12px;font-size:12px;color:var(--sub);display:flex;flex-direction:column;align-items:center;gap:2px;min-width:78px;}
+  .seat-chip .sn{font-family:'Bebas Neue',sans-serif;font-size:10px;color:var(--accent);letter-spacing:0.1em;}
+  hr{border-color:var(--border);margin:18px 0;}
+  a{color:var(--accent);text-decoration:none;} a:hover{text-decoration:underline;}
+  .org-row{display:flex;align-items:flex-end;gap:12px;}
+  .org-row .field-name{max-width:320px;}
+</style>
+</head>
+<body>
+<h1>Meeting System — Admin</h1>
+<p class="sub" style="font-size:11px;color:#2a3040;">Meeting Voting System v1.0 · Designed by Johnathan Evans</p>
+<p class="sub" style="font-size:11px;color:#2a3040;margin-bottom:4px;">v1.0 · Designed by Johnathan Evans</p>
+<p class="sub">Configure members, colors, org name, and control voting modes. &nbsp;·&nbsp; v1.0 · Designed by Johnathan Evans</p>
+
+<div class="section">
+  <div class="sh">Live Status</div>
+  <div class="info-grid">
+    <div class="info-chip"><div class="lbl">Current Mode</div><div class="val" id="cur-mode">Loading…</div></div>
+    <div class="info-chip"><div class="lbl">Votes Cast</div><div class="val" id="cur-votes">—</div></div>
+  </div>
+  <div id="vote-chips" style="display:flex;gap:8px;flex-wrap:wrap;"></div>
+</div>
+
+<div class="section">
+  <div class="sh">Mode Control</div>
+  <p style="font-size:13px;color:var(--sub);margin-bottom:14px;">These mirror the secretary remote buttons.</p>
+  <div class="mode-btns">
+    <button class="btn btn-amber" onclick="api('/api/secretary/motion')">⚑ Start Motion</button>
+    <button class="btn btn-blue"  onclick="api('/api/secretary/vote')">✓ Start Vote</button>
+    <button class="btn btn-danger" onclick="api('/api/secretary/clear')">✕ Clear &amp; Return to Idle</button>
+  </div>
+</div>
+
+<div class="section">
+  <div class="sh">Organization Name &amp; Chair</div>
+  <div class="org-row">
+    <div class="field-name"><label>Name shown on display</label><input type="text" id="org-name" placeholder="Meeting"/></div>
+    <button class="btn btn-gold" onclick="saveOrg()">Save</button>
+    <span id="org-status" style="font-size:13px;color:var(--success);opacity:0;transition:opacity 0.3s;">✓ Saved</span>
+  </div>
+  <div style="margin-top:14px;display:flex;align-items:center;gap:16px;">
+    <label style="font-size:12px;color:var(--sub);text-transform:uppercase;letter-spacing:.05em;">Meeting Chair Seat</label>
+    <select id="president-district" style="background:#0a0c10;border:1px solid var(--border);border-radius:5px;padding:6px 12px;color:var(--text);font-size:14px;font-family:'Barlow Condensed',sans-serif;cursor:pointer;outline:none;">
+      <option value="">— None set —</option>
+      <option value="1">Seat 1</option>
+      <option value="2">Seat 2</option>
+      <option value="3">Seat 3</option>
+      <option value="4">Seat 4</option>
+      <option value="5">Seat 5</option>
+    </select>
+    <button class="btn btn-gold btn-sm" onclick="saveOrg()">Save</button>
+    <span style="font-size:12px;color:var(--sub);">The chair's voter app will also include timer controls.</span>
+  </div>
+</div>
+
+<div class="section">
+  <div class="sh">Display Colors</div>
+  <p style="font-size:13px;color:var(--sub);margin-bottom:14px;">Colors update live on all connected displays.</p>
+  <div class="color-grid">
+    <div class="color-row"><label class="color-lbl">FOR (green)</label><input type="color" id="c-for" value="#1fbe5a"/></div>
+    <div class="color-row"><label class="color-lbl">AGAINST (red)</label><input type="color" id="c-against" value="#e63b3b"/></div>
+    <div class="color-row"><label class="color-lbl">ABSTAIN</label><input type="color" id="c-abstain" value="#374151"/></div>
+    <div class="color-row"><label class="color-lbl">ACCENT (gold)</label><input type="color" id="c-accent" value="#d4a843"/></div>
+    <div class="color-row"><label class="color-lbl">MOTION</label><input type="color" id="c-motion" value="#f0a000"/></div>
+    <div class="color-row"><label class="color-lbl">VOTE</label><input type="color" id="c-vote" value="#3a7ef5"/></div>
+  </div>
+  <div style="display:flex;align-items:center;gap:12px;margin-top:14px;">
+    <button class="btn btn-gold" onclick="saveColors()">Save Colors</button>
+    <span id="color-status" style="font-size:13px;color:var(--success);opacity:0;transition:opacity 0.3s;">✓ Colors saved</span>
+  </div>
+</div>
+
+<div class="section">
+  <div class="sh">Seat Order</div>
+  <div id="members-grid"></div>
+  <div class="save-bar">
+    <button class="btn btn-gold" onclick="saveAll()">Save Seat Order</button>
+    <span id="save-status">✓ Saved successfully</span>
+  </div>
+  <hr>
+  <div class="sh" style="margin-top:0;">Seat Order Preview (left → right on display)</div>
+  <div class="seat-preview" id="seat-preview"></div>
+</div>
+
+<div class="section">
+  <div class="sh">Navigation</div>
+  <p style="font-size:14px;line-height:1.8;">
+    <a href="/">Display Screen</a> — Open on the Windows display PC.<br>
+    <a href="/tester">Hardware Tester</a> — Emulate ESP32 buttons before hardware is built.<br>
+    <a href="/admin">Admin Panel</a> — This page.
+  </p>
+</div>
+
+<script>
+let cfg=null, liveState=null;
+
+async function api(url){
+  await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  fetchState();
+}
+
+async function fetchConfig(){
+  const r=await fetch('/api/config'); cfg=await r.json();
+  renderMembers();
+  if(cfg.org_name) document.getElementById('org-name').value=cfg.org_name;
+  if(cfg.president_district !== undefined) document.getElementById('president-district').value=cfg.president_district||'';
+  if(cfg.colors){
+    const map={for:'c-for',against:'c-against',abstain:'c-abstain',accent:'c-accent',motion:'c-motion',vote:'c-vote'};
+    Object.entries(map).forEach(([k,id])=>{if(cfg.colors[k])document.getElementById(id).value=cfg.colors[k];});
+  }
+}
+
+async function fetchState(){
+  const r=await fetch('/api/state'); liveState=await r.json();
+  renderStatus();
+}
+
+function renderStatus(){
+  if(!liveState)return;
+  document.getElementById('cur-mode').textContent=liveState.mode.toUpperCase();
+  const voted=Object.values(liveState.votes).filter(v=>v!==null).length;
+  document.getElementById('cur-votes').textContent=liveState.mode==='vote'?voted+' / 5':'—';
+  const chips=document.getElementById('vote-chips');
+  if(liveState.mode==='vote'){
+    chips.innerHTML=(liveState.members||[]).map(m=>{
+      const v=liveState.votes[m.district];
+      const colors={for:'#1fbe5a',against:'#ef4444',abstain:'#6b7589'};
+      const c=v?colors[v]:'#2a3040';
+      return `<span style="padding:4px 12px;border-radius:4px;border:1px solid ${c};color:${c};font-size:13px;">Seat ${m.district}: ${v||'pending'}</span>`;
+    }).join('');
+  }else chips.innerHTML='';
+}
+
+function renderMembers(){
+  if(!cfg)return;
+  const g=document.getElementById('members-grid'); g.innerHTML='';
+  Object.keys(cfg.members).sort().forEach(d=>{
+    const m=cfg.members[d];
+    const row=document.createElement('div'); row.className='member-row';
+    row.innerHTML=`<div class="dbadge">Seat ${d}</div><div class="field-seat" style="flex:1"><label>Display Order (Seat #)</label><input type="number" id="st-${d}" value="${m.seat}" min="1" max="5"/></div>`;
+    g.appendChild(row);
+  });
+  renderSeatPreview();
+}
+
+function renderSeatPreview(){
+  if(!cfg)return;
+  const p=document.getElementById('seat-preview');
+  const sorted=Object.entries(cfg.members).map(([d,m])=>({district:d,...m})).sort((a,b)=>a.seat-b.seat);
+  p.innerHTML=sorted.map(m=>`<div class="seat-chip"><div class="sn">SEAT ${m.seat}</div><div>${m.name}</div><div style="font-size:10px;color:#4b5563;">Seat ${m.district}</div></div>`).join('');
+}
+
+async function saveAll(){
+  for(const d of Object.keys(cfg.members)){
+    const seat=parseInt(document.getElementById('st-'+d)?.value);
+    if(!isNaN(seat)) await fetch('/api/config/member',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({district:d,seat})});
+  }
+  const st=document.getElementById('save-status'); st.classList.add('vis');
+  setTimeout(()=>st.classList.remove('vis'),3000);
+  await fetchConfig();
+}
+
+async function saveOrg(){
+  const name=document.getElementById('org-name').value.trim(); if(!name)return;
+  const pd=document.getElementById('president-district').value;
+  await fetch('/api/config/org',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({org_name:name,president_district:pd})});
+  const s=document.getElementById('org-status'); s.style.opacity=1; setTimeout(()=>s.style.opacity=0,2500);
+}
+
+async function saveColors(){
+  const body={
+    for:document.getElementById('c-for').value,
+    against:document.getElementById('c-against').value,
+    abstain:document.getElementById('c-abstain').value,
+    accent:document.getElementById('c-accent').value,
+    motion:document.getElementById('c-motion').value,
+    vote:document.getElementById('c-vote').value
+  };
+  await fetch('/api/config/colors',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const s=document.getElementById('color-status'); s.style.opacity=1; setTimeout(()=>s.style.opacity=0,2500);
+}
+
+fetchConfig(); fetchState();
+setInterval(fetchState,2000);
+</script>
+</body>
+</html>

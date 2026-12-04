@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Meeting Voting Display v1.0</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.6.1/socket.io.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow+Condensed:wght@300;400;600;700&display=swap');
+
+  :root {
+    --bg:#08090d; --panel:#0f1117; --border:#1c2130;
+    --text:#f0f2f7; --sub:#6b7589;
+    --accent:#d4a843; --for:#1fbe5a; --against:#e63b3b;
+    --abstain:#374151; --motion:#f0a000; --vote:#3a7ef5; --timer:#22d3ee;
+  }
+
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html,body{width:100%;height:100%;background:var(--bg);color:var(--text);
+    font-family:'Barlow Condensed',sans-serif;overflow:hidden;user-select:none;}
+
+  /* ══ MAIN LAYOUT: 3 rows 25/50/25 ══ */
+  #app{display:grid;grid-template-rows:25% 50% 25%;height:100vh;width:100vw;padding:8px 14px;gap:6px;}
+
+  /* ─ ROW 1: Header ─ */
+  #top-row{display:flex;flex-direction:column;justify-content:space-around;overflow:hidden;}
+  #header{display:flex;align-items:center;justify-content:space-between;gap:10px;}
+  #org-name{font-family:'Bebas Neue',sans-serif;font-size:clamp(22px,5.5vh,68px);letter-spacing:.1em;color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  #mode-badge{display:flex;align-items:center;gap:10px;padding:4px 18px;border-radius:5px;font-family:'Bebas Neue',sans-serif;font-size:clamp(18px,4vh,54px);letter-spacing:.12em;border:2px solid;transition:all .3s;white-space:nowrap;flex-shrink:0;}
+  #mode-badge.idle  {background:#141820;border-color:#2a3040;color:var(--sub);}
+  #mode-badge.motion{background:#1e1500;border-color:var(--motion);color:var(--motion);}
+  #mode-badge.vote  {background:#050f28;border-color:var(--vote);color:var(--vote);}
+  #mode-badge.timer {background:#001a1f;border-color:var(--timer);color:var(--timer);}
+  .pdot{width:10px;height:10px;border-radius:50%;flex-shrink:0;}
+  #mode-badge.idle .pdot  {background:#2a3040;}
+  #mode-badge.motion .pdot{background:var(--motion);animation:blink 1.2s infinite;}
+  #mode-badge.vote .pdot  {background:var(--vote);animation:blink 1.2s infinite;}
+  #mode-badge.timer .pdot {background:var(--timer);animation:blink 1s infinite;}
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:.15}}
+  #clock{font-family:'Bebas Neue',sans-serif;font-size:clamp(18px,4vh,50px);color:var(--sub);letter-spacing:.08em;font-variant-numeric:tabular-nums;white-space:nowrap;}
+
+  /* ─ ROW 2: Dynamic area (motion OR vote cards) ─ */
+  #mid-row{position:relative;min-height:0;display:flex;flex-direction:column;}
+
+  /* ── VOTE CARDS (default) ── */
+  #cards-row{display:flex;gap:10px;align-items:stretch;height:100%;min-height:0;}
+  .m-card{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:var(--panel);border:2px solid var(--border);border-radius:10px;padding:8px;position:relative;overflow:hidden;transition:border-color .35s;}
+  .m-card::after{content:'';position:absolute;top:0;left:0;right:0;height:6px;background:transparent;transition:background .35s;}
+  .m-card.voted-for::after    {background:var(--for);}
+  .m-card.voted-against::after{background:var(--against);}
+  .m-card.voted-abstain::after{background:#4a5568;}
+  .v-circle{width:clamp(48px,11vh,130px);height:clamp(48px,11vh,130px);border-radius:50%;border:3px solid var(--border);background:transparent;display:flex;align-items:center;justify-content:center;font-size:clamp(22px,5vh,66px);flex-shrink:0;transition:all .4s cubic-bezier(.34,1.56,.64,1);}
+  .v-circle.voted-for    {background:var(--for);    border-color:var(--for);    box-shadow:0 0 30px rgba(31,190,90,.5);color:#fff;}
+  .v-circle.voted-against{background:var(--against);border-color:var(--against);box-shadow:0 0 30px rgba(230,59,59,.5);color:#fff;}
+  .v-circle.voted-abstain{background:var(--abstain);border-color:#555;color:#9ca3af;}
+  .card-name{font-family:'Bebas Neue',sans-serif;font-size:clamp(15px,3.2vh,40px);letter-spacing:.06em;text-align:center;color:var(--text);line-height:1;}
+  .card-dist{display:none;}
+
+  /* ── MOTION PANEL (takes over middle 50%) ── */
+  #motion-panel{display:none;flex-direction:column;justify-content:center;align-items:stretch;height:100%;gap:10px;}
+  #motion-panel.visible{display:flex;}
+
+  .motion-slot{flex:1;display:flex;align-items:center;justify-content:center;gap:clamp(12px,2vw,32px);background:var(--panel);border:2px solid var(--border);border-radius:12px;padding:clamp(10px,2vh,30px) clamp(16px,3vw,40px);}
+  .motion-slot.has-data{border-color:var(--motion);background:linear-gradient(135deg,#1a1200,#1c1600);}
+
+  .motion-flag{font-family:'Bebas Neue',sans-serif;font-size:clamp(16px,3vh,40px);letter-spacing:.12em;padding:clamp(4px,1vh,12px) clamp(10px,2vw,24px);border-radius:6px;white-space:nowrap;flex-shrink:0;text-align:center;}
+  .motion-flag.mover   {background:var(--motion);color:#000;}
+  .motion-flag.seconder{background:#2a1a00;color:var(--motion);border:2px solid var(--motion);}
+
+  .motion-member-info{display:flex;flex-direction:column;gap:4px;}
+  .motion-member-name{font-family:'Bebas Neue',sans-serif;font-size:clamp(24px,6vh,80px);letter-spacing:.05em;color:var(--text);line-height:1;}
+  .motion-member-dist{font-size:clamp(13px,2vh,26px);color:var(--sub);letter-spacing:.08em;}
+  .motion-waiting{font-family:'Bebas Neue',sans-serif;font-size:clamp(18px,4vh,52px);color:var(--sub);font-style:italic;letter-spacing:.06em;}
+
+  /* ── TIMER FULL SCREEN ── */
+  #timer-overlay{position:fixed;inset:0;background:var(--bg);z-index:100;display:none;flex-direction:column;align-items:center;justify-content:center;gap:clamp(12px,3vh,40px);}
+  #timer-overlay.visible{display:flex;}
+  #timer-speaker{font-family:'Bebas Neue',sans-serif;font-size:clamp(22px,5vh,64px);letter-spacing:.1em;color:var(--timer);text-align:center;}
+  #timer-label{font-family:'Barlow Condensed',sans-serif;font-size:clamp(14px,2.5vh,32px);color:var(--sub);letter-spacing:.15em;text-transform:uppercase;}
+  #timer-clock{font-family:'Bebas Neue',sans-serif;font-size:clamp(80px,25vh,320px);letter-spacing:.05em;font-variant-numeric:tabular-nums;line-height:1;transition:color .5s;}
+  #timer-clock.running{color:var(--timer);}
+  #timer-clock.paused {color:var(--sub);}
+  #timer-clock.expired{color:var(--against);}
+  #timer-progress-track{width:min(80vw,600px);height:12px;background:#1c2130;border-radius:6px;overflow:hidden;}
+  #timer-progress-bar{height:100%;background:var(--timer);border-radius:6px;transition:width .9s linear,background .5s;}
+  #timer-progress-bar.low{background:var(--against);}
+  #timer-donations{font-size:clamp(12px,2vh,22px);color:var(--sub);letter-spacing:.1em;}
+
+  /* ─ ROW 3: Tally ─ */
+  #tally-row{display:flex;align-items:center;justify-content:center;gap:clamp(14px,5vw,80px);border-top:2px solid var(--border);padding-top:6px;transition:opacity .3s;}
+  #tally-row.hidden{opacity:0;pointer-events:none;}
+  .t-block{display:flex;flex-direction:column;align-items:center;gap:4px;}
+  .t-circle{width:clamp(38px,9vh,108px);height:clamp(38px,9vh,108px);border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Bebas Neue',sans-serif;font-size:clamp(20px,5vh,62px);font-weight:700;border:3px solid;}
+  .t-circle.for    {background:rgba(31,190,90,.15); border-color:var(--for);    color:var(--for);}
+  .t-circle.against{background:rgba(230,59,59,.15); border-color:var(--against);color:var(--against);}
+  .t-circle.abstain{background:rgba(55,65,81,.3);   border-color:#555;          color:#9ca3af;}
+  .t-circle.total  {background:#141820;border-color:#2a3040;color:var(--sub);font-size:clamp(16px,3.8vh,50px);}
+  .t-label{font-family:'Bebas Neue',sans-serif;font-size:clamp(11px,2vh,26px);letter-spacing:.1em;color:var(--sub);}
+  .t-divider{width:2px;height:clamp(38px,9vh,108px);background:var(--border);}
+
+  /* ─ Connection/gear ─ */
+  #conn{position:fixed;bottom:4px;right:10px;font-size:11px;color:#2a3040;display:flex;align-items:center;gap:4px;z-index:20;}
+  .cdot{width:6px;height:6px;border-radius:50%;background:#e63b3b;}
+  .cdot.ok{background:#1fbe5a;}
+  #gear{position:fixed;top:6px;right:34px;font-size:17px;color:#2a3040;cursor:pointer;z-index:50;padding:4px;}
+  #gear:hover{color:var(--sub);}
+
+  /* ─ Setup overlay ─ */
+  #setup-ov{position:fixed;inset:0;background:rgba(0,0,0,.93);display:flex;align-items:center;justify-content:center;z-index:200;}
+  #setup-ov.gone{display:none;}
+  .setup-box{background:#0f1117;border:1px solid #1c2130;border-radius:12px;padding:30px 36px;width:440px;display:flex;flex-direction:column;gap:14px;}
+  .setup-box h2{font-family:'Bebas Neue',sans-serif;font-size:28px;letter-spacing:.1em;color:var(--accent);}
+  .setup-box p{font-size:14px;color:var(--sub);line-height:1.6;}
+  .s-inp{width:100%;background:#08090d;border:1px solid #1c2130;border-radius:6px;padding:9px 13px;color:var(--text);font-size:16px;font-family:'Barlow Condensed',sans-serif;outline:none;}
+  .s-inp:focus{border-color:var(--accent);}
+  .s-btn{background:var(--accent);color:#000;border:none;border-radius:6px;padding:11px;cursor:pointer;font-family:'Bebas Neue',sans-serif;font-size:20px;letter-spacing:.1em;}
+  .setup-hint{font-size:11px;color:#2a3040;text-align:center;}
+
+  /* ─ Settings panel ─ */
+  #stg-ov{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:299;}
+  #stg-ov.gone{display:none;}
+  #stg-panel{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:#0f1117;border:1px solid #1c2130;border-radius:12px;padding:26px 32px;width:440px;z-index:300;display:flex;flex-direction:column;gap:12px;}
+  #stg-panel.gone{display:none;}
+  .stg-title{font-family:'Bebas Neue',sans-serif;font-size:24px;letter-spacing:.1em;color:var(--accent);margin-bottom:4px;}
+  .stg-row{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid #1c2130;}
+  .stg-lbl{font-size:15px;color:var(--text);}
+  .stg-sub{font-size:12px;color:var(--sub);margin-top:2px;}
+  .tog{background:#1c2130;border:1px solid #2a3040;border-radius:20px;padding:5px 16px;color:var(--sub);font-family:'Bebas Neue',sans-serif;font-size:16px;cursor:pointer;transition:all .2s;}
+  .tog.on{background:var(--accent);border-color:var(--accent);color:#000;}
+  .stg-close{background:#1c2130;border:1px solid #2a3040;border-radius:6px;padding:8px 20px;color:var(--text);font-family:'Bebas Neue',sans-serif;font-size:18px;cursor:pointer;align-self:flex-end;margin-top:4px;}
+</style>
+</head>
+<body>
+
+<!-- Timer full-screen overlay -->
+<div id="timer-overlay">
+  <div id="timer-label">PUBLIC COMMENT — TIME REMAINING</div>
+  <div id="timer-speaker"></div>
+  <div id="timer-clock" class="paused">3:00</div>
+  <div id="timer-progress-track"><div id="timer-progress-bar" style="width:100%"></div></div>
+  <div id="timer-donations">No additional time donated</div>
+</div>
+
+<!-- Setup overlay -->
+<div id="setup-ov">
+  <div class="setup-box">
+    <h2>Connect to Server</h2>
+    <p style="font-size:11px;color:#2a3040;margin-top:-8px;">Meeting Voting System v1.0 · Designed by Johnathan Evans</p>
+    <p>Enter the IP address of the Meeting Voting Server (e.g. 10.42.0.1 on the hotspot).</p>
+    <input class="s-inp" type="text" id="ip-input" placeholder="10.42.0.1"/>
+    <button class="s-btn" onclick="doConnect()">Connect</button>
+    <div class="setup-hint">Press Escape anytime to change the server address.</div>
+  </div>
+</div>
+
+<!-- Settings -->
+<div id="stg-ov" class="gone" onclick="closeStg()"></div>
+<div id="stg-panel" class="gone">
+  <div class="stg-title">Display Settings</div>
+  <div class="stg-row">
+    <div><div class="stg-lbl">Clock Format</div><div class="stg-sub">12-hour or 24-hour</div></div>
+    <button class="tog" id="clk-tog" onclick="toggleClock()">24-HR</button>
+  </div>
+  <div class="stg-row">
+    <div><div class="stg-lbl">Change Server IP</div><div class="stg-sub">Reconnect to different server</div></div>
+    <button class="tog" onclick="closeStg();document.getElementById('setup-ov').classList.remove('gone')">Change</button>
+  </div>
+  <button class="stg-close" onclick="closeStg()">Close</button>
+</div>
+<span id="gear" onclick="openStg()">⚙</span>
+
+<!-- Main layout -->
+<div id="app">
+  <div id="top-row">
+    <div id="header">
+      <div id="org-name">VOTING SYSTEM</div>
+      <div id="mode-badge" class="idle"><div class="pdot"></div><span id="mode-text">STANDBY</span></div>
+      <div id="clock">00:00:00</div>
+    </div>
+  </div>
+
+  <!-- Middle 50%: either vote cards or motion panel -->
+  <div id="mid-row">
+    <!-- Vote cards -->
+    <div id="cards-row"></div>
+    <!-- Motion takeover -->
+    <div id="motion-panel">
+      <div class="motion-slot" id="mover-slot">
+        <div class="motion-flag mover">MOTION</div>
+        <div class="motion-member-info">
+          <div class="motion-waiting" id="mover-name">Awaiting motion…</div>
+          <div class="motion-member-dist" id="mover-dist"></div>
+        </div>
+      </div>
+      <div class="motion-slot" id="seconder-slot">
+        <div class="motion-flag seconder">SECOND</div>
+        <div class="motion-member-info">
+          <div class="motion-waiting" id="sec-name">Awaiting second…</div>
+          <div class="motion-member-dist" id="sec-dist"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom 25%: tally -->
+  <div id="tally-row" class="hidden">
+    <div class="t-block"><div class="t-circle for" id="t-for">0</div><div class="t-label">FOR</div></div>
+    <div class="t-divider"></div>
+    <div class="t-block"><div class="t-circle against" id="t-against">0</div><div class="t-label">AGAINST</div></div>
+    <div class="t-divider"></div>
+    <div class="t-block"><div class="t-circle abstain" id="t-abstain">0</div><div class="t-label">ABSTAIN</div></div>
+    <div class="t-divider"></div>
+    <div class="t-block"><div class="t-circle total" id="t-voted">0/5</div><div class="t-label">VOTED</div></div>
+  </div>
+</div>
+
+<div id="conn"><div class="cdot" id="cdot"></div><span id="clbl">—</span> &nbsp;·&nbsp; v1.0 · Johnathan Evans</div>
+<div id="version-tag" style="position:fixed;bottom:4px;left:10px;font-size:10px;color:#1c2130;z-index:20;">v1.0 · Designed by Johnathan Evans</div>
+
+<script>
+const VERSION='v1.0', AUTHOR='Johnathan Evans';
+const IP_KEY='meeting_ip', CLK_KEY='meeting_12hr';
+let socket=null, use12hr=localStorage.getItem(CLK_KEY)==='1';
+let _lastMode = 'idle';   // track mode changes to trigger focus
+
+// ── Auto-focus: called whenever mode changes away from idle ───────
+function requestFocus(mode) {
+  // 1. Try Fullscreen API (works when page already has focus)
+  try {
+    if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(()=>{});
+    }
+  } catch(e) {}
+
+  // 2. window.focus() + bring to front
+  try { window.focus(); } catch(e) {}
+
+  // 3. Flash the title bar so the taskbar button pulses
+  document.title = '⚡ ' + {
+    motion: 'MOTION — Meeting Display',
+    vote:   'VOTE IN PROGRESS — Meeting Display',
+    timer:  'PUBLIC COMMENT — Meeting Display'
+  }[mode] || 'Meeting Voting Display';
+
+  // 4. Post a message to the opener (if launched by MeetingSystem.exe)
+  try { window.opener && window.opener.postMessage({meetingFocus:true,mode}, '*'); } catch(e){}
+}
+
+function resetTitle() {
+  document.title = 'Meeting Voting Display';
+}
+
+function tick(){
+  const now=new Date();
+  document.getElementById('clock').textContent=use12hr
+    ?now.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true})
+    :now.toLocaleTimeString('en-US',{hour12:false});
+}
+setInterval(tick,1000); tick();
+
+function openStg(){document.getElementById('stg-panel').classList.remove('gone');document.getElementById('stg-ov').classList.remove('gone');syncStg();}
+function closeStg(){document.getElementById('stg-panel').classList.add('gone');document.getElementById('stg-ov').classList.add('gone');}
+function syncStg(){const b=document.getElementById('clk-tog');b.textContent=use12hr?'12-HR':'24-HR';b.classList.toggle('on',use12hr);}
+function toggleClock(){use12hr=!use12hr;localStorage.setItem(CLK_KEY,use12hr?'1':'0');syncStg();tick();}
+
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){if(!document.getElementById('stg-panel').classList.contains('gone')){closeStg();return;}document.getElementById('setup-ov').classList.remove('gone');}
+});
+
+function doConnect(){
+  const ip=document.getElementById('ip-input').value.trim(); if(!ip)return;
+  localStorage.setItem(IP_KEY,ip);
+  document.getElementById('setup-ov').classList.add('gone');
+  initSocket('http://'+ip+':5000');
+}
+function initSocket(url){
+  if(socket)socket.disconnect();
+  socket=io(url,{transports:['websocket','polling']});
+  socket.on('connect',()=>{document.getElementById('cdot').classList.add('ok');document.getElementById('clbl').textContent='Connected';});
+  socket.on('disconnect',()=>{document.getElementById('cdot').classList.remove('ok');document.getElementById('clbl').textContent='Disconnected';});
+  socket.on('state_update',render);
+}
+window.addEventListener('load',()=>{
+  // If running embedded in DisplayBrowser (localhost) or DisplayNative,
+  // auto-connect without showing the IP overlay
+  const isLocal = window.location.hostname === '127.0.0.1'
+               || window.location.hostname === 'localhost';
+  if(isLocal){
+    document.getElementById('setup-ov').classList.add('gone');
+    initSocket('http://'+window.location.host);
+  } else {
+    const s=localStorage.getItem(IP_KEY);
+    if(s){document.getElementById('ip-input').value=s;document.getElementById('setup-ov').classList.add('gone');initSocket('http://'+s+':5000');}
+  }
+  syncStg();
+});
+
+function applyColors(c){
+  if(!c)return;
+  const r=document.documentElement;
+  const m={for:'--for',against:'--against',abstain:'--abstain',accent:'--accent',motion:'--motion',vote:'--vote',timer:'--timer'};
+  Object.entries(m).forEach(([k,v])=>{if(c[k])r.style.setProperty(v,c[k]);});
+}
+
+function fmtTime(s){
+  s=Math.max(0,s);
+  const m=Math.floor(s/60), sec=s%60;
+  return m+':'+(sec<10?'0':'')+sec;
+}
+
+function render(st){
+  if(st.org_name)document.getElementById('org-name').textContent=st.org_name;
+  applyColors(st.colors);
+
+  const newMode = st.mode || 'idle';
+
+  // Auto-focus whenever mode transitions away from idle
+  if (newMode !== 'idle' && _lastMode === 'idle') {
+    requestFocus(newMode);
+  } else if (newMode === 'idle' && _lastMode !== 'idle') {
+    resetTitle();
+  }
+  _lastMode = newMode;
+  const badge=document.getElementById('mode-badge');
+  badge.className=['idle','motion','vote','timer'].includes(st.mode)?st.mode:'idle';
+  badge.id='mode-badge';
+  document.getElementById('mode-text').textContent={idle:'STANDBY',motion:'MOTION MODE',vote:'VOTE IN PROGRESS',timer:'PUBLIC COMMENT'}[st.mode]||st.mode.toUpperCase();
+
+  // Timer full-screen
+  const timerOv=document.getElementById('timer-overlay');
+  if(st.mode==='timer'&&st.timer&&st.timer.active){
+    timerOv.classList.add('visible');
+    renderTimer(st.timer, st.timer_config);
+  }else{
+    timerOv.classList.remove('visible');
+  }
+
+  // Motion panel vs vote cards
+  const motionPanel=document.getElementById('motion-panel');
+  const cardsRow   =document.getElementById('cards-row');
+  const tallyRow   =document.getElementById('tally-row');
+
+  if(st.mode==='motion'){
+    motionPanel.classList.add('visible');
+    cardsRow.style.display='none';
+    tallyRow.classList.add('hidden');
+    renderMotion(st.motion||{});
+  }else{
+    motionPanel.classList.remove('visible');
+    cardsRow.style.display='flex';
+    renderCards(st);
+    renderTally(st);
+  }
+}
+
+function renderMotion(m){
+  const setSlot=(nid,did,slotId,data,empty)=>{
+    const n=document.getElementById(nid), d=document.getElementById(did);
+    const slot=document.getElementById(slotId);
+    if(data){
+      n.textContent='SEAT '+data.district; n.className='motion-member-name';
+      d.textContent='';
+      slot.classList.add('has-data');
+    }else{
+      n.textContent=empty; n.className='motion-waiting';
+      d.textContent='';
+      slot.classList.remove('has-data');
+    }
+  };
+  setSlot('mover-name','mover-dist','mover-slot',m.mover,'Awaiting motion…');
+  setSlot('sec-name','sec-dist','seconder-slot',m.seconder,'Awaiting second…');
+}
+
+function renderCards(st){
+  const row=document.getElementById('cards-row');
+  const members=st.members||[], isVote=st.mode==='vote';
+  if(row.children.length!==members.length){
+    row.innerHTML='';
+    members.forEach(m=>{
+      const c=document.createElement('div');
+      c.id='card-'+m.district; c.className='m-card';
+      c.innerHTML=`<div class="v-circle" id="vc-${m.district}"></div><div class="card-name" id="cn-${m.district}">SEAT ${m.district}</div>`;
+      row.appendChild(c);
+    });
+  }
+  members.forEach(m=>{
+    const v=st.votes[m.district];
+    document.getElementById('card-'+m.district).className='m-card'+(isVote&&v?' voted-'+v:'');
+    const vc=document.getElementById('vc-'+m.district);
+    vc.className='v-circle'+(isVote&&v?' voted-'+v:'');
+    vc.textContent=isVote&&v?({for:'✓',against:'✗',abstain:'—'}[v]||''):'';
+    // seat label is static — no name update needed
+  });
+}
+
+function renderTally(st){
+  const tr=document.getElementById('tally-row');
+  if(st.mode!=='vote'){tr.classList.add('hidden');return;}
+  tr.classList.remove('hidden');
+  const c={for:0,against:0,abstain:0};
+  Object.values(st.votes).forEach(v=>{if(v&&c[v]!==undefined)c[v]++;});
+  document.getElementById('t-for').textContent=c.for;
+  document.getElementById('t-against').textContent=c.against;
+  document.getElementById('t-abstain').textContent=c.abstain;
+  document.getElementById('t-voted').textContent=(c.for+c.against+c.abstain)+'/5';
+}
+
+function renderTimer(t, cfg){
+  const rem=t.remaining_seconds||0, total=t.total_seconds||1;
+  const pct=Math.round((rem/total)*100);
+  const low=rem<30&&rem>0;
+  const clk=document.getElementById('timer-clock');
+  clk.textContent=fmtTime(rem);
+  clk.className=rem<=0?'expired':t.running?'running':'paused';
+  document.getElementById('timer-progress-bar').style.width=pct+'%';
+  document.getElementById('timer-progress-bar').className='id'+(low?' low':'');
+  document.getElementById('timer-speaker').textContent=t.speaker_name||'';
+  const maxDon=(cfg&&cfg.max_donations)||3;
+  const don=t.donations||0;
+  document.getElementById('timer-donations').textContent=
+    don===0?'No additional time donated':
+    `+${don} time donation${don>1?'s':''} (${maxDon-don} remaining)`;
+}
+</script>
+</body>
+</html>
