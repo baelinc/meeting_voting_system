@@ -5,7 +5,7 @@
 #   pip install -r requirements.txt
 #
 # Or install only what you need:
-#   MeetingVotingSystem.exe + Control.exe:
+#   MeetingVotingSystem.exe:
 #     pip install flask flask-socketio pyserial
 #
 #   DisplayBrowser.exe only (adds embedded browser):
