@@ -3,6 +3,17 @@
 $ssid = 'MeetingVoting'; $key = 'meeting2024'
 $log  = "$env:ProgramData\MeetingVoting\hotspot.log"
 function Log($m) { "$(Get-Date -Format s)  $m" | Out-File -Append -Encoding utf8 $log }
+# Captive portal: point phones' "is there internet?" probes at this PC so the backup page pops up.
+# (Windows connection sharing resolves DNS using this PC's hosts file.)
+try {
+  $hosts = "$env:SystemRoot\System32\drivers\etc\hosts"
+  $names = 'connectivitycheck.gstatic.com','connectivitycheck.android.com','clients3.google.com','captive.apple.com','detectportal.firefox.com'
+  $keep = @(Get-Content $hosts | Where-Object { $_ -notmatch 'MeetingVoting-captive' })
+  $add  = $names | ForEach-Object { "192.168.137.1 $_ # MeetingVoting-captive" }
+  Set-Content -Path $hosts -Value ($keep + $add) -Encoding ASCII
+  ipconfig /flushdns | Out-Null
+} catch { Log "hosts update failed: $_" }
+
 try {
   netsh wlan set hostednetwork mode=allow ssid=$ssid key=$key | Out-Null
   if ((netsh wlan show hostednetwork) -notmatch 'Status\s*:\s*Started') {
