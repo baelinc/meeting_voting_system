@@ -713,6 +713,10 @@ class DisplayNativeApp:
     def _build_ui(self):
         self.root = tk.Tk()
         self.root.title(f'Meeting Voting System {VERSION}')
+        try:
+            self.root.iconbitmap(resource_path('app.ico'))
+        except Exception:
+            pass
         self.root.configure(bg=BG)
 
         w = self.cfg.get('win_width', 1366)
