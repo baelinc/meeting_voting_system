@@ -1,80 +1,94 @@
-# Meeting Voting System  v2.0
+# City of Sulphur Meeting Voting System
 **Designed by Johnathan Evans**
 
----
+A Windows display app plus ESP32 ESPNow hardware for running council and board meetings: motions, seconds, roll-call style voting, and a speaker timer.
 
-## What's New in v2.0
-
-- **No Linux/Raspberry Pi required** — everything runs on Windows
-- **ESPNow** replaces WiFi HTTP for ESP32 devices — faster, more reliable, no IP setup
-- **ESP32 Master** connects via USB to the Display PC, receives all ESPNow packets
-- **Two display options** — embedded browser (DisplayBrowser.exe) or pure native (DisplayNative.exe)
-- **WiFi hotspot backup** — Display.exe hosts a hotspot so Control.exe on other laptops can act as software voters if hardware fails
-- **Revoting allowed** — seats can change their vote any time while vote mode is active
+![icon](display-native/app.ico)
 
 ---
 
-## The Three Executables
+## How it works
 
-| EXE | Runs on | Purpose |
-|-----|---------|---------|
-| `DisplayBrowser.exe` | Master PC only | Shows display (embedded browser), hosts server, manages serial + hotspot |
-| `DisplayNative.exe` | Master PC only | Same as above but pure Tkinter display — no browser needed |
-| `Control.exe` | Any PC on hotspot | Secretary, Timer Keeper, Voter, Diagnostic |
+```
+ Seat / Chair keypads ─┐
+ Secretary clear button ├── ESPNow ──► Master ESP32 ──USB──► Display PC (DisplayNative.exe)
+ Timer keeper keypad  ──┘   (ch 1)     (serial JSON)           Flask/SocketIO server + Tkinter display
+```
+
+- No Raspberry Pi or Linux. Everything runs on Windows.
+- ESPNow broadcast on channel 1. No WiFi credentials or IP setup on the ESP32s.
+- The master ESP32 also broadcasts timer state and config back to the keypads so their LCDs mirror the display.
 
 ---
 
-## Hardware Setup
+## Features
+
+- **Meeting types** — add, rename and delete meeting types from Settings (cog). Names and board members are saved to JSON and persist across restarts (next to the exe when frozen). Use *Change Meeting* to return to the list.
+- **Motion and vote screens** — motion and second shown first, then a vote screen with three blocks (FOR / AGAINST / ABSTAIN) and live totals. Seats can change their vote while voting is open.
+- **Chair can make and second motions.**
+- **Secretary clear** — once a motion or vote is started, only the secretary's button can end it. It clears the motion/vote only and never touches the timer.
+- **Speaker timer** — borderless dock across the top 25% of the screen (second monitor if present). The topmost window on that screen is shrunk to the bottom 75% while the timer is up. The timer is independent of motions and votes.
+  - Default speaking time **5 minutes**, with one **2 minute** extension per speaker.
+  - Larger text at 30 seconds or less, red at 0.
+  - Timer keeper **END** stops the timer only; **override** sets and starts the time.
+  - Change these in Settings → **⏱ Timer**. Values are pushed to the ESP32s automatically.
+
+---
+
+## Hardware
 
 ### Master PC
-1. Plug ESP32 master into USB
-2. Run `DisplayBrowser.exe` or `DisplayNative.exe`
-3. It auto-detects the master on COM ports
-4. Hotspot `MeetingVoting` / `meeting2024` starts automatically
+1. Plug the master ESP32 into USB.
+2. Run `DisplayNative.exe`. It auto-detects the master on the COM ports.
 
-### ESP32 Devices
-- Flash `esp32/seat_unit/seat_unit.ino` to seats 1, 2, 4, 5 — change `SEAT_NUMBER`
-- Flash `esp32/chair_unit/chair_unit.ino` to seat 3 (chair)
-- Flash `esp32/timer_keeper/timer_keeper.ino` to timer keeper unit
-- Flash `esp32/master/master.ino` to the master ESP32 (USB connected to Display PC)
-- No WiFi credentials needed on any device — ESPNow only
+### ESP32 firmware (current: keypad versions)
 
-### Backup (software voting)
-If an ESP32 device fails:
-1. Connect a laptop to `MeetingVoting` hotspot
-2. Run `Control.exe`
-3. It auto-discovers Display.exe
-4. Select Voter → select the failed seat number
-5. That laptop now acts as the hardware button for that seat
+| Device | Sketch | Notes |
+|--------|--------|-------|
+| Master | `esp32/master/master.ino` | USB to the Display PC; two-way bridge, timer state (0xF0) and config (0xF1) |
+| Seats 1, 2, 4, 5 | `esp32/keypad/seat_unit_keypad.ino` | Set `SEAT_NUMBER` per unit |
+| Chair (seat 3) | `esp32/keypad/chair_unit_keypad.ino` | No clear button. Can make and second motions |
+| Secretary | `esp32/secretary/secretary_clear_button.ino` | One keyswitch between **GPIO 17 and GND**, no LEDs |
+| Timer keeper | `esp32/keypad/timer_keeper_keypad.ino` | I2C LCD on SDA 33 / SCL 35 |
+
+`esp32/chair_unit`, `seat_unit`, `timer_keeper` and `keyswitch` are older sketches kept for reference.
+`esp32/tools/` has `i2c_scanner` (find the LCD address) and `lcd_test` (check wiring and backlight).
+
+Flash with the Arduino IDE (ESP32 board package). The LCD library is *LiquidCrystal I2C* by Frank de Brabander.
+
+After a firmware update to the protocol, reflash the master and every unit that uses the changed packets.
 
 ---
 
-## Building the EXEs
+## Mobile apps
+
+`mobile/rn-voting` and `mobile/rn-admin` are React Native (no Expo) Android apps. Run `npm install` in each before building.
+
+---
+
+## Building the exe
 
 ```bat
-cd display-native  && build.bat   → dist\DisplayNative.exe
-cd control         && build.bat   → dist\Control.exe
+cd display-native
+build.bat        → dist\DisplayNative.exe  (uses app.ico)
 ```
 
-Requires Python 3.10+ and the packages in `requirements.txt`.
+Requires Python 3.10+. `build.bat` installs PyInstaller and the packages it needs; `requirements.txt` lists them for running from source (`python display_native.py`).
 
 ---
 
-## Future: Switching to Unicast ESPNow
+## Repository layout
 
-All ESP32 sketches have:
-```c
-#define USE_UNICAST false
-uint8_t MASTER_MAC[] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 ```
-
-To switch to unicast:
-1. Check the master's MAC address in its serial output on first boot
-2. Set `USE_UNICAST true` and paste the MAC into `MASTER_MAC[]` in each sketch
-3. Reflash all seat/chair/timer units
+core/            Flask/SocketIO server, state manager, serial listener
+display-native/  Tkinter display app, icon, build.bat
+display/         HTML pages served by the server (admin, tester, timer keeper, diagnostic)
+esp32/           Firmware and tools
+mobile/          Android apps
+```
 
 ---
 
-## v1.0 Compatibility
+## Future: unicast ESPNow
 
-The v1.0 system (Raspberry Pi + WiFi + browser) is in the `meeting-voting-system/` folder and still works unchanged. v2.0 is a completely separate folder.
+Sketches have `USE_UNICAST false` and `MASTER_MAC[]` set to broadcast. To switch, read the master's MAC from its serial output on first boot, set `USE_UNICAST true`, paste the MAC into each sketch, and reflash all units.
