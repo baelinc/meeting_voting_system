@@ -23,6 +23,7 @@ import threading
 
 SSID     = "MeetingVoting"
 PASSWORD = "meeting2024"
+TASK_NAME = "MeetingVotingHotspot"
 HOTSPOT_IP = "192.168.137.1"          # Windows ICS default
 BACKUP_URL = f"http://{HOTSPOT_IP}:5000/backup"
 
@@ -166,6 +167,27 @@ class HotspotManager:
                 last = f"{status}: {hint}"
             else:
                 last = err or "PowerShell gave no result"
+
+            # 1b) Regular user: ask the one-time-installed SYSTEM task to start it
+            if not self._is_admin():
+                code, out, err = self._run(["schtasks", "/run", "/tn", TASK_NAME])
+                self._note(f"Scheduled task '{TASK_NAME}': exit={code} out={out!r} err={err!r}")
+                if code == 0:
+                    import time
+                    for _ in range(15):
+                        time.sleep(2)
+                        _, st, _ = self._run(["netsh", "wlan", "show", "hostednetwork"])
+                        if any("status" in l.lower() and "started" in l.lower() for l in st.splitlines()):
+                            self._ok()
+                            return
+                    self._note("Task ran but hotspot did not start. See C:\\ProgramData\\MeetingVoting\\hotspot.log")
+                    last = "hotspot task ran but did not start"
+                else:
+                    self._note("Hotspot is not set up on this PC. An administrator must run "
+                               "hotspot-setup\\install.bat once.")
+                    self._active = False
+                    self.on_status("Hotspot not set up (click)", False)
+                    return
 
             # 2) netsh hostednetwork (needs admin + driver support)
             _, drv, _ = self._run(["netsh", "wlan", "show", "drivers"])

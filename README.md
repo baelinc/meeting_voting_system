@@ -72,7 +72,7 @@ The app tries to start a WiFi hotspot (`MeetingVoting` / `meeting2024`) when it 
 The page is at **http://192.168.137.1:5000/backup**. The app also tries to make phones pop it up automatically (captive portal: DNS redirect plus port 80). Windows often owns the DNS port on its own hotspot, so the popup is best-effort. If it doesn't appear, open the address above in the browser. The phone remembers its choice, so it reopens straight to the same seat.
 
 - Click the **Hotspot** indicator in the status bar to see the details, the attempt log, and to retry.
-- The exe asks for **Administrator** when it starts (needed to create the hotspot on many WiFi cards). It then starts a hosted network and turns on Internet Connection Sharing so phones get an address.
+- **One-time setup by an administrator:** run `hotspot-setup\install.bat`. It creates a Windows scheduled task (runs as SYSTEM) that starts the hotspot and connection sharing at boot, and that any logged-in user may trigger. After that, regular users run the app normally with no admin prompt. Remove it with `uninstall.bat`. Log: `C:\ProgramData\MeetingVoting\hotspot.log`.
 - If the hotspot fails: connect the PC to WiFi/Ethernet once, make sure WiFi is on, and update the WiFi driver. Older WiFi cards may not support hosting; a cheap USB WiFi adapter fixes that.
 - No hotspot? Put the backup device on the same network as the Display PC and open `http://<display-pc-ip>:5000/backup`.
 
