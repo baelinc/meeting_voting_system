@@ -62,10 +62,17 @@ After a firmware update to the protocol, reflash the master and every unit that 
 
 ## Backup hotspot (optional)
 
-The app tries to start a WiFi hotspot (`MeetingVoting` / `meeting2024`) when it launches. If an ESP32 fails, a phone or laptop joins it and opens **http://192.168.137.1:5000/backup** to vote for a seat or act as the secretary.
+The app tries to start a WiFi hotspot (`MeetingVoting` / `meeting2024`) when it launches. If ESP32 hardware fails, a phone or laptop joins it and the **backup page** asks who they are:
 
-- Click the **● Hotspot** indicator in the status bar to see the connection details, the attempt log, and to retry.
-- If it fails: connect the PC to WiFi/Ethernet once, make sure WiFi is on, and update the WiFi driver. Older WiFi cards may not support hosting; a cheap USB WiFi adapter fixes that.
+- **Seat 1-5** (names from the active board). **Seat 3 is the Chair**: FOR / AGAINST / ABSTAIN plus START MOTION and START VOTE (no clear).
+- **Secretary**: START MOTION, START VOTE, CLEAR.
+- **Time Keeper**: load / start / pause / extra time / END / override.
+- **Admin**: password protected. Opens the full admin page (names, colors, timer settings) and lets you change the password. **Default password: `admin`. Change it after first login.** The Display PC itself never needs the password; the password is stored in `admin_password.json` next to the exe.
+
+The page is at **http://192.168.137.1:5000/backup**. The app also tries to make phones pop it up automatically (captive portal: DNS redirect plus port 80). Windows often owns the DNS port on its own hotspot, so the popup is best-effort. If it doesn't appear, open the address above in the browser. The phone remembers its choice, so it reopens straight to the same seat.
+
+- Click the **Hotspot** indicator in the status bar to see the details, the attempt log, and to retry.
+- If the hotspot fails: connect the PC to WiFi/Ethernet once, make sure WiFi is on, and update the WiFi driver. Older WiFi cards may not support hosting; a cheap USB WiFi adapter fixes that.
 - No hotspot? Put the backup device on the same network as the Display PC and open `http://<display-pc-ip>:5000/backup`.
 
 ---

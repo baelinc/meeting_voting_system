@@ -2059,7 +2059,8 @@ class DisplayNativeApp:
                 pass  # don't crash the push loop
 
     def _start_server(self):
-        app, socketio = create_server(self.state_mgr, os.path.abspath(DISPLAY_DIR))
+        app, socketio = create_server(self.state_mgr, os.path.abspath(DISPLAY_DIR),
+                                       admin_file=os.path.join(os.path.dirname(CFG_PATH), 'admin_password.json'))
         self._app_server = app
         self.root.after(0, lambda: self.status_server.config(
             text='● Server :5000', fg=FOR_C))

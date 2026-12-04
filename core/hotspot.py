@@ -8,7 +8,7 @@ Optional backup WiFi hotspot hosted by the Display PC.
 
 If ESP32 hardware fails, a phone or laptop joins this hotspot and opens
     http://192.168.137.1:5000/backup
-to vote for a seat / act as the secretary.
+which asks which seat / role they are (see display/backup.html).
 
 Start order (first that works wins):
   1. Windows Mobile Hotspot (WinRT tethering API, via PowerShell) — Win10 1607+
@@ -109,6 +109,11 @@ class HotspotManager:
         self._active = True
         self.on_status(f"Hotspot ON  {SSID}", True)
         self._note(f"Hotspot active. SSID={SSID}  password={PASSWORD}  URL={BACKUP_URL}")
+        try:
+            from core import captive
+            captive.start()
+        except Exception as e:
+            self._note(f"Captive portal not started: {e}")
 
     # ── start ─────────────────────────────────────────────────────
     def _start(self):

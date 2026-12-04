@@ -10,12 +10,14 @@ Serves the display HTML files and all API endpoints.
 Both Display.exe (embedded) and Control.exe (over WiFi) use these endpoints.
 """
 
+import hashlib
 import json
 import os
+import secrets
 import threading
 import time
 from datetime import datetime
-from flask import Flask, request, jsonify, send_from_directory
+from flask import Flask, request, jsonify, send_from_directory, redirect
 from flask_socketio import SocketIO, emit
 
 VERSION = "v2.0"
@@ -27,7 +29,7 @@ _devices_lock = threading.Lock()
 DEVICE_TIMEOUT_S = 15
 
 
-def create_server(state_manager, display_dir: str):
+def create_server(state_manager, display_dir: str, admin_file: str = None):
     """
     Factory — creates and returns (app, socketio).
     state_manager : StateManager instance
@@ -36,6 +38,88 @@ def create_server(state_manager, display_dir: str):
     app      = Flask(__name__, static_folder=display_dir)
     app.config["SECRET_KEY"] = "meeting-v2-secret"
     socketio = SocketIO(app, cors_allowed_origins="*", async_mode="threading")
+
+
+    # ── Admin password protection (remote clients only) ────────────
+    # Requests from the Display PC itself (loopback) are always trusted.
+    # Anyone else (phones/laptops on the hotspot) must log in first.
+    admin_path = admin_file or os.path.join(os.getcwd(), "admin_password.json")
+    admin_tokens = set()
+
+    def _hash(pw, salt):
+        return hashlib.sha256((salt + pw).encode("utf-8")).hexdigest()
+
+    def _load_admin():
+        try:
+            with open(admin_path) as f:
+                return json.load(f)
+        except Exception:
+            salt = secrets.token_hex(8)
+            return {"salt": salt, "hash": _hash("admin", salt)}   # default password: admin
+
+    def _save_admin(d):
+        try:
+            with open(admin_path, "w") as f:
+                json.dump(d, f)
+        except Exception as e:
+            print(f"[SERVER] Could not save admin password: {e}")
+
+    def _is_admin():
+        if request.remote_addr in ("127.0.0.1", "::1"):
+            return True
+        return request.cookies.get("admin_token") in admin_tokens
+
+    @app.before_request
+    def _guard_admin():
+        p = request.path
+        protected = (p == "/admin" or p == "/admin.html"
+                     or (p.startswith("/api/config") and request.method != "GET"))
+        if protected and not _is_admin():
+            if p.startswith("/api/"):
+                return jsonify({"error": "admin login required"}), 401
+            return redirect("/backup?admin=1")
+
+    @app.route("/api/admin/login", methods=["POST"])
+    def admin_login():
+        pw = (request.json or {}).get("password", "")
+        d = _load_admin()
+        if secrets.compare_digest(_hash(pw, d["salt"]), d["hash"]):
+            tok = secrets.token_hex(16)
+            admin_tokens.add(tok)
+            resp = jsonify({"status": "ok"})
+            resp.set_cookie("admin_token", tok, httponly=True, samesite="Lax")
+            return resp
+        time.sleep(1)      # slow down guessing
+        return jsonify({"error": "Wrong password"}), 403
+
+    @app.route("/api/admin/logout", methods=["POST"])
+    def admin_logout():
+        admin_tokens.discard(request.cookies.get("admin_token"))
+        resp = jsonify({"status": "ok"})
+        resp.delete_cookie("admin_token")
+        return resp
+
+    @app.route("/api/admin/check", methods=["GET"])
+    def admin_check():
+        return jsonify({"admin": _is_admin()})
+
+    @app.route("/api/admin/password", methods=["POST"])
+    def admin_password():
+        if not _is_admin():
+            return jsonify({"error": "admin login required"}), 401
+        new = (request.json or {}).get("password", "")
+        if len(new) < 4:
+            return jsonify({"error": "Password must be at least 4 characters"}), 400
+        salt = secrets.token_hex(8)
+        _save_admin({"salt": salt, "hash": _hash(new, salt)})
+        return jsonify({"status": "ok"})
+
+    # ── Captive-portal probes: make phones pop up the backup page ──
+    def _portal(*a, **k):
+        return redirect("/backup")
+    for _path in ("/generate_204", "/gen_204", "/hotspot-detect.html", "/library/test/success.html",
+                  "/connecttest.txt", "/ncsi.txt", "/success.txt", "/canonical.html", "/redirect"):
+        app.add_url_rule(_path, "portal_" + _path, _portal)
 
     # ── Push state to all clients whenever StateManager notifies ──
     def on_state_change(state):
@@ -279,7 +363,7 @@ def create_server(state_manager, display_dir: str):
 
     @app.route("/backup")
     def serve_backup():
-        return send_from_directory(display_dir, "tester.html")
+        return send_from_directory(display_dir, "backup.html")
 
     @app.route("/tester")
     def serve_tester():
