@@ -60,6 +60,16 @@ After a firmware update to the protocol, reflash the master and every unit that 
 
 ---
 
+## Backup hotspot (optional)
+
+The app tries to start a WiFi hotspot (`MeetingVoting` / `meeting2024`) when it launches. If an ESP32 fails, a phone or laptop joins it and opens **http://192.168.137.1:5000/backup** to vote for a seat or act as the secretary.
+
+- Click the **● Hotspot** indicator in the status bar to see the connection details, the attempt log, and to retry.
+- If it fails: connect the PC to WiFi/Ethernet once, make sure WiFi is on, and update the WiFi driver. Older WiFi cards may not support hosting; a cheap USB WiFi adapter fixes that.
+- No hotspot? Put the backup device on the same network as the Display PC and open `http://<display-pc-ip>:5000/backup`.
+
+---
+
 ## Mobile apps
 
 `mobile/rn-voting` and `mobile/rn-admin` are React Native (no Expo) Android apps. Run `npm install` in each before building.

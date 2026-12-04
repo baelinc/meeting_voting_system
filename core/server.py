@@ -277,6 +277,10 @@ def create_server(state_manager, display_dir: str):
     def serve_diagnostic():
         return send_from_directory(display_dir, "diagnostic.html")
 
+    @app.route("/backup")
+    def serve_backup():
+        return send_from_directory(display_dir, "tester.html")
+
     @app.route("/tester")
     def serve_tester():
         return send_from_directory(display_dir, "tester.html")

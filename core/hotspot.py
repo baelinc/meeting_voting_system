@@ -1,135 +1,161 @@
 """
-Meeting Voting System v2.0
+Meeting Voting System
 Designed by Johnathan Evans
 
 core/hotspot.py
 ───────────────
-Manages the Windows Mobile Hotspot using netsh commands.
-No extra libraries required — netsh is built into every Windows install.
+Optional backup WiFi hotspot hosted by the Display PC.
 
-The hotspot allows Control.exe on other laptops to connect
-and act as backup voters/secretary if ESP32 hardware is unavailable.
+If ESP32 hardware fails, a phone or laptop joins this hotspot and opens
+    http://192.168.137.1:5000/backup
+to vote for a seat / act as the secretary.
+
+Start order (first that works wins):
+  1. Windows Mobile Hotspot (WinRT tethering API, via PowerShell) — Win10 1607+
+  2. netsh hostednetwork (older drivers; needs Administrator)
+
+Every attempt is recorded in `self.log` so the UI can show *why* it failed.
 """
 
 import subprocess
 import threading
-import time
-
-VERSION = "v2.0"
-AUTHOR  = "Johnathan Evans"
 
 SSID     = "MeetingVoting"
 PASSWORD = "meeting2024"
+HOTSPOT_IP = "192.168.137.1"          # Windows ICS default
+BACKUP_URL = f"http://{HOTSPOT_IP}:5000/backup"
+
+_PS_HEADER = r"""
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+[void][Windows.Networking.Connectivity.NetworkInformation,Windows.Networking.Connectivity,ContentType=WindowsRuntime]
+[void][Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager,Windows.Networking.NetworkOperators,ContentType=WindowsRuntime]
+$asOp = ([System.WindowsRuntimeSystemExtensions].GetMethods() | ? { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+$asAct = ([System.WindowsRuntimeSystemExtensions].GetMethods() | ? { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and !$_.IsGenericMethod })[0]
+function AwaitOp($op, $type) { $t = $asOp.MakeGenericMethod($type).Invoke($null, @($op)); [void]$t.Wait(-1); $t.Result }
+function AwaitAct($a) { $t = $asAct.Invoke($null, @($a)); [void]$t.Wait(-1) }
+$prof = [Windows.Networking.Connectivity.NetworkInformation]::GetInternetConnectionProfile()
+if (-not $prof) { $prof = [Windows.Networking.Connectivity.NetworkInformation]::GetConnectionProfiles() | Select-Object -First 1 }
+if (-not $prof) { Write-Output 'RESULT|NOPROFILE|No network connection profile. Connect the PC to WiFi or Ethernet once, then retry.'; exit 0 }
+$mgr = [Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager]::CreateFromConnectionProfile($prof)
+"""
+
+_PS_START = _PS_HEADER + r"""
+if ($mgr.TetheringOperationalState -eq 1) { AwaitOp ($mgr.StopTetheringAsync()) ([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult]) | Out-Null }
+$cfg = $mgr.GetCurrentAccessPointConfiguration()
+$cfg.Ssid = '__SSID__'
+$cfg.Passphrase = '__PASS__'
+AwaitAct ($mgr.ConfigureAccessPointAsync($cfg))
+$r = AwaitOp ($mgr.StartTetheringAsync()) ([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult])
+Write-Output ('RESULT|' + $r.Status + '|' + $r.AdditionalErrorMessage)
+"""
+
+_PS_STOP = _PS_HEADER + r"""
+if ($mgr.TetheringOperationalState -eq 1) { $r = AwaitOp ($mgr.StopTetheringAsync()) ([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult]); Write-Output ('RESULT|' + $r.Status + '|') } else { Write-Output 'RESULT|Success|already off' }
+"""
+
+_HINTS = {
+    "NOPROFILE": "Connect the PC to WiFi/Ethernet once, then click the hotspot status to retry.",
+    "WIFIDEVICEOFF": "Turn the WiFi radio on (check the Toughbook wireless switch / Airplane mode).",
+    "ENTITLEMENTCHECKFAILURE": "Hotspot is blocked by this PC's carrier/policy settings.",
+    "UNKNOWNFAILURE": "The WiFi driver refused to host. Update the WiFi driver or use a USB WiFi adapter.",
+    "BLUETOOTHDEVICEOFF": "Bluetooth is off.",
+}
 
 
 class HotspotManager:
-    """
-    Starts and stops the Windows Mobile Hotspot via netsh.
-    Non-blocking — all operations run in background threads.
-    Calls on_status(status_str, ok:bool) to report back to UI.
-    """
+    """Non-blocking start/stop. Reports to on_status(msg, ok)."""
 
     def __init__(self, on_status=None):
         self.on_status = on_status or (lambda msg, ok: None)
-        self._active   = False
+        self._active = False
+        self.log = []                      # human-readable attempt log
+        self._lock = threading.Lock()
 
-    # ── Public API ────────────────────────────────────────────────
     def start(self):
-        """Start hotspot in background thread."""
         threading.Thread(target=self._start, daemon=True).start()
 
     def stop(self):
-        """Stop hotspot in background thread."""
         threading.Thread(target=self._stop, daemon=True).start()
 
     def is_active(self) -> bool:
         return self._active
 
-    # ── Internal ──────────────────────────────────────────────────
-    def _run(self, cmd: list) -> tuple[int, str, str]:
-        """Run a command, return (returncode, stdout, stderr)."""
+    def log_text(self) -> str:
+        return "\n".join(self.log) or "No attempts yet."
+
+    # ── helpers ───────────────────────────────────────────────────
+    def _note(self, s):
+        self.log.append(s)
+        print(f"[HOTSPOT] {s}")
+
+    def _run(self, cmd, timeout=40):
         try:
             r = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                timeout=15,
-                creationflags=subprocess.CREATE_NO_WINDOW if hasattr(subprocess, 'CREATE_NO_WINDOW') else 0
-            )
-            return r.returncode, r.stdout.strip(), r.stderr.strip()
+                cmd, capture_output=True, text=True, timeout=timeout,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            return r.returncode, (r.stdout or "").strip(), (r.stderr or "").strip()
         except subprocess.TimeoutExpired:
-            return -1, "", "Timeout"
+            return -1, "", "Timed out"
         except Exception as e:
             return -1, "", str(e)
 
+    def _ps(self, script):
+        script = script.replace("__SSID__", SSID).replace("__PASS__", PASSWORD)
+        return self._run(["powershell", "-NoProfile", "-NonInteractive",
+                          "-ExecutionPolicy", "Bypass", "-Command", script])
+
+    def _ok(self):
+        self._active = True
+        self.on_status(f"Hotspot ON  {SSID}", True)
+        self._note(f"Hotspot active. SSID={SSID}  password={PASSWORD}  URL={BACKUP_URL}")
+
+    # ── start ─────────────────────────────────────────────────────
     def _start(self):
-        self.on_status("Starting hotspot…", True)
+        with self._lock:
+            self.log = []
+            self.on_status("Starting hotspot…", True)
 
-        # Step 1: configure the hosted network
-        code, out, err = self._run([
-            "netsh", "wlan", "set", "hostednetwork",
-            "mode=allow",
-            f"ssid={SSID}",
-            f"key={PASSWORD}"
-        ])
-        if code != 0:
-            # netsh wlan hostednetwork may not be available on all systems.
-            # Try the newer Mobile Hotspot approach via PowerShell.
-            self._start_via_powershell()
-            return
+            # 1) Windows Mobile Hotspot
+            code, out, err = self._ps(_PS_START)
+            line = next((l for l in out.splitlines() if l.startswith("RESULT|")), "")
+            self._note(f"Mobile Hotspot: exit={code} out={out!r} err={err!r}")
+            if line:
+                _, status, msg = (line.split("|", 2) + ["", ""])[:3]
+                if status == "Success":
+                    self._ok()
+                    return
+                hint = _HINTS.get(status.upper(), msg)
+                self._note(f"Mobile Hotspot status: {status} {msg} — {hint}")
+                last = f"{status}: {hint}"
+            else:
+                last = err or "PowerShell gave no result"
 
-        # Step 2: start it
-        code, out, err = self._run(["netsh", "wlan", "start", "hostednetwork"])
-        if code == 0:
-            self._active = True
-            self.on_status(f"Hotspot active — SSID: {SSID}", True)
-            print(f"[HOTSPOT] Started. SSID={SSID}")
-        else:
-            self.on_status(f"Hotspot failed: {err or out}", False)
-            print(f"[HOTSPOT] Start failed: {err or out}")
-            # Fallback attempt
-            self._start_via_powershell()
+            # 2) netsh hostednetwork (needs admin + driver support)
+            _, drv, _ = self._run(["netsh", "wlan", "show", "drivers"])
+            supported = any("hosted network supported" in l.lower() and "yes" in l.lower()
+                            for l in drv.splitlines())
+            self._note(f"Driver reports hosted network supported: {supported}")
+            if supported:
+                self._run(["netsh", "wlan", "set", "hostednetwork", "mode=allow",
+                           f"ssid={SSID}", f"key={PASSWORD}"])
+                code, out, err = self._run(["netsh", "wlan", "start", "hostednetwork"])
+                self._note(f"netsh start: exit={code} out={out!r} err={err!r}")
+                if code == 0:
+                    self._ok()
+                    return
+                last = (err or out or last)
 
-    def _start_via_powershell(self):
-        """
-        Fallback: use PowerShell to enable Windows Mobile Hotspot.
-        Works on Windows 10/11 where netsh hostednetwork is disabled.
-        """
-        ps_script = f"""
-$connectionProfile = [Windows.Networking.Connectivity.NetworkInformation,Windows.Networking.Connectivity,ContentType=WindowsRuntime]::GetInternetConnectionProfile()
-$tetheringManager = [Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager,Windows.Networking.NetworkOperators,ContentType=WindowsRuntime]::CreateFromConnectionProfile($connectionProfile)
-$config = $tetheringManager.GetCurrentAccessPointConfiguration()
-$config.Ssid = "{SSID}"
-$config.Passphrase = "{PASSWORD}"
-$tetheringManager.ConfigureAccessPointAsync($config)
-$tetheringManager.StartTetheringAsync()
-"""
-        code, out, err = self._run([
-            "powershell", "-NoProfile", "-NonInteractive",
-            "-Command", ps_script
-        ])
-        if code == 0:
-            self._active = True
-            self.on_status(f"Hotspot active — SSID: {SSID}", True)
-            print(f"[HOTSPOT] Started via PowerShell. SSID={SSID}")
-        else:
             self._active = False
-            self.on_status("Hotspot unavailable — Control.exe can still connect via existing network", False)
-            print(f"[HOTSPOT] PowerShell fallback failed: {err or out}")
-            print("[HOTSPOT] System will work without hotspot if both PCs are on the same network.")
+            self.on_status("Hotspot FAILED (click for details)", False)
+            self._note("Hotspot could not be started. The system still works with ESP32 hardware; "
+                       "for backup voting put both PCs on the same WiFi/LAN and use "
+                       "http://<display-pc-ip>:5000/backup")
 
+    # ── stop ──────────────────────────────────────────────────────
     def _stop(self):
-        code, out, err = self._run(["netsh", "wlan", "stop", "hostednetwork"])
+        code, out, err = self._ps(_PS_STOP)
+        self._run(["netsh", "wlan", "stop", "hostednetwork"])
         self._active = False
-        if code == 0:
-            self.on_status("Hotspot stopped", True)
-            print("[HOTSPOT] Stopped.")
-        else:
-            # Try PowerShell stop
-            ps_script = """
-$connectionProfile = [Windows.Networking.Connectivity.NetworkInformation,Windows.Networking.Connectivity,ContentType=WindowsRuntime]::GetInternetConnectionProfile()
-$tetheringManager = [Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager,Windows.Networking.NetworkOperators,ContentType=WindowsRuntime]::CreateFromConnectionProfile($connectionProfile)
-$tetheringManager.StopTetheringAsync()
-"""
-            self._run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps_script])
-            self.on_status("Hotspot stopped", True)
+        self._note(f"Stop: exit={code} out={out!r} err={err!r}")
+        self.on_status("Hotspot stopped", True)

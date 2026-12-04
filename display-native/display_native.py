@@ -1980,6 +1980,8 @@ class DisplayNativeApp:
         self.status_hotspot = tk.Label(bar, text='● Hotspot', bg='#060709',
                                         fg=AGAINST_C, font=('Helvetica', 8))
         self.status_hotspot.pack(side='left', padx=4)
+        self.status_hotspot.config(cursor='hand2')
+        self.status_hotspot.bind('<Button-1>', lambda e: self._hotspot_click())
 
         tk.Label(bar, text=f'Meeting Voting System {VERSION} · {AUTHOR}',
                  bg='#060709', fg='#1a2030',
@@ -2062,6 +2064,15 @@ class DisplayNativeApp:
         self.root.after(0, lambda: self.status_server.config(
             text='● Server :5000', fg=FOR_C))
         app.run_server(host='0.0.0.0', port=5000)
+
+    def _hotspot_click(self):
+        from tkinter import messagebox
+        from core.hotspot import SSID, PASSWORD, BACKUP_URL
+        info = (f"Backup voting\n\nWiFi: {SSID}\nPassword: {PASSWORD}\n"
+                f"Open: {BACKUP_URL}\n\n--- Log ---\n{self.hotspot.log_text()}\n\n"
+                "Click Yes to retry starting the hotspot.")
+        if messagebox.askyesno('Hotspot', info, parent=self.root):
+            self.hotspot.start()
 
     def _on_hotspot_status(self, msg, ok):
         self.root.after(0, lambda: self.status_hotspot.config(
