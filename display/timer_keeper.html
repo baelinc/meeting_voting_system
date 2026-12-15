@@ -168,7 +168,7 @@ function applyState(d){
   document.getElementById('t-speaker').textContent=t.speaker_name||'';
   const don=t.donations||0;
   document.getElementById('t-don').textContent=
-    d.mode!=='timer'?'Timer not active':
+    !t.active?'Timer not active':
     don===0?'No donated time':'+'+don+' donation'+(don>1?'s':'')+' (max '+maxDon+')';
 }
 

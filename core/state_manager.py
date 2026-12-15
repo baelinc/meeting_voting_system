@@ -281,7 +281,7 @@ class StateManager:
             mult  = max(1, min(4, int(action.get("multiplier", 1))))
             total = default_s * mult
             self._stop_timer()
-            self._mode = "timer"
+            # Timer is independent of motion/vote: never change self._mode here.
             self._timer.update({
                 "active":            True,
                 "running":           False,
@@ -294,8 +294,8 @@ class StateManager:
             return {"status": "ok", "timer": dict(self._timer)}
 
         elif act == "start":
-            if self._mode != "timer":
-                return {"error": "Not in timer mode"}
+            if not self._timer.get("active"):
+                return {"error": "Timer not activated"}
             if not self._timer["running"] and self._timer["remaining_seconds"] > 0:
                 self._start_timer_thread()
                 self._notify()
@@ -313,10 +313,7 @@ class StateManager:
         elif act == "end":
             self._stop_timer()
             self._reset_timer_state()
-            # Only return to idle if we're in timer mode.
-            # If a motion/vote is active, leave that mode alone.
-            if self._mode == "timer":
-                self._mode = "idle"
+            # Timer is independent of motion/vote: leave self._mode alone.
             self._notify()
             return {"status": "ok", "mode": self._mode}
 
@@ -332,7 +329,7 @@ class StateManager:
             if secs <= 0:
                 return {"error": "Invalid override seconds"}
             self._stop_timer()
-            self._mode = "timer"
+            # Timer is independent of motion/vote: never change self._mode here.
             self._timer.update({
                 "active":            True,
                 "running":           False,
